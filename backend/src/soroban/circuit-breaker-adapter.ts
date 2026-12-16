@@ -298,8 +298,6 @@ export class CircuitBreakerAdapter implements SorobanAdapter {
     )
   }
 
-  // ── vesting_schedule (#1911) ───────────────────────────────────────────────
-
   // ── epoch_rewards (#1965) and multisig_admin (#1972) ───────────────────────
 
   multisigTargetFor?(contract: 'dealEscrow' | 'contractAccess'): string | undefined {

@@ -2417,10 +2417,6 @@ export class RealSorobanAdapter implements SorobanAdapter {
     })
   }
 
-  // ── slashing_module contract methods ─────────────────────────────────────
-
-  // ── bond_collateral contract methods ──────────────────────────────────────
-
   // ── whistleblower_rewards contract ───────────────────────────────────────────
   
   private getWhistleblowerRewardsId(): string {
@@ -2476,8 +2472,6 @@ export class RealSorobanAdapter implements SorobanAdapter {
       )
     }
   }
-
-  // ── vesting_schedule contract ───────────────────────────────────────────────
 
   // ── user-signed calls (shared by epoch_rewards and multisig_admin) ───────────
 

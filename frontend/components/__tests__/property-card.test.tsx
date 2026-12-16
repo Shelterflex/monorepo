@@ -19,10 +19,6 @@ vi.mock("next/link", () => ({
   }) => <a href={href}>{children}</a>,
 }));
 
-vi.mock("@/lib/savedPropertiesApi", () => ({
-  setListingSaved: vi.fn(),
-}));
-
 describe("PropertyImageCarousel", () => {
   beforeEach(() => {
     HTMLElement.prototype.scrollTo = vi.fn();

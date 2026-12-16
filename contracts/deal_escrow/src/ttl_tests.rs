@@ -29,7 +29,9 @@ fn setup(env: &Env) -> (DealEscrowClient<'_>, Address, Address, Address) {
     let admin = Address::generate(env);
     let operator = Address::generate(env);
     let token_admin = Address::generate(env);
-    let token_id = env.register_stellar_asset_contract_v2(token_admin).address();
+    let token_id = env
+        .register_stellar_asset_contract_v2(token_admin)
+        .address();
     let receipt_contract = Address::generate(env);
     client.init(&admin, &operator, &token_id, &receipt_contract);
     (client, admin, operator, token_id)
@@ -65,7 +67,10 @@ fn deal_balance_and_release_survive_a_gap_past_the_default_ttl() {
     );
     assert_eq!(released, 1_000i128);
     assert_eq!(client.balance(&deal_id), 0i128);
-    assert_eq!(TokenClient::new(&env, &token_id).balance(&recipient), 1_000i128);
+    assert_eq!(
+        TokenClient::new(&env, &token_id).balance(&recipient),
+        1_000i128
+    );
 }
 
 #[test]

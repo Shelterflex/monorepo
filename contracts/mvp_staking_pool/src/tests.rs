@@ -1,7 +1,7 @@
 #![cfg(test)]
 
 use super::*;
-use soroban_sdk::testutils::{Address as _, Events as _, MockAuth, MockAuthInvoke};
+use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke};
 use soroban_sdk::{token::StellarAssetClient, Address, Env, IntoVal};
 
 fn setup_contract(env: &Env) -> (Address, StakingPoolClient<'_>, Address, Address, Address) {

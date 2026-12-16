@@ -81,7 +81,7 @@ struct Model {
     paused: bool,
 }
 
-fn checked_sum(amounts: impl Iterator<Item = i128>) -> Option<i128> {
+fn checked_sum(mut amounts: impl Iterator<Item = i128>) -> Option<i128> {
     amounts.try_fold(0i128, |acc, a| acc.checked_add(a))
 }
 

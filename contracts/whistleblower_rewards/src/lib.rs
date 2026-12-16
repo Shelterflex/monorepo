@@ -1839,6 +1839,8 @@ mod test {
             .address();
         mint_to_contract(&env, &token_id, &token_admin, &contract_id, 1_000);
         env.ledger().set_min_persistent_entry_ttl(4096);
+        // mint_to_contract narrows the mocked auths to the mint call.
+        env.mock_all_auths();
 
         let admin = Address::generate(&env);
         let operator = Address::generate(&env);

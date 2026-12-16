@@ -344,27 +344,3 @@ export interface TenantCurrentLease {
   landlord: { name: string };
 }
 
-export async function getTenantCurrentLease(): Promise<{
-  success: boolean;
-  data: TenantCurrentLease;
-}> {
-  return apiGet<{ success: boolean; data: TenantCurrentLease }>(
-    "/api/tenant/lease/current",
-  );
-}
-
-export async function getTenantLeaseDetails(
-  dealId: string,
-): Promise<{ success: boolean; data: TenantLeaseDetails }> {
-  return apiGet<{ success: boolean; data: TenantLeaseDetails }>(
-    `/api/tenant/deals/${dealId}/lease`,
-  );
-}
-
-export async function getTenantLeaseDocuments(
-  dealId: string,
-): Promise<{ success: boolean; data: TenantLeaseDocument[] }> {
-  return apiGet<{ success: boolean; data: TenantLeaseDocument[] }>(
-    `/api/tenant/deals/${dealId}/documents`,
-  );
-}
