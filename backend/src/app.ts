@@ -44,6 +44,7 @@ import {
 } from "./services/conversionSagaService.js";
 import { createWalletRouter } from "./routes/wallet.js";
 import { createNgnWalletRouter } from "./routes/ngnWallet.js";
+import { createWalletBalanceRouter } from "./routes/walletBalance.js";
 import { createAdminRiskRouter } from "./routes/adminRisk.js";
 import { createAdminWithdrawalsRouter } from "./routes/adminWithdrawals.js";
 import { createRiskRouter } from "./routes/risk.js";
@@ -777,6 +778,7 @@ export function createApp() {
       createWalletRateLimiter(env),
       createWalletRouter(walletService),
     );
+    app.use("/api/wallet", createWalletBalanceRouter(ngnWalletService));
     app.use("/api/wallet/ngn", createNgnWalletRouter(ngnWalletService));
     app.use("/api/risk", createRiskRouter(ngnWalletService));
     app.use("/api/admin/risk", createAdminRiskRouter(ngnWalletService));
