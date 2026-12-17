@@ -27,7 +27,24 @@ export class CreditBureauService {
     }
 
     // Fetch from bureau with timeout and retry
-    const provider = getCreditBureauProvider();
+    let provider: ReturnType<typeof getCreditBureauProvider>;
+    try {
+      provider = getCreditBureauProvider();
+    } catch (error) {
+      const reason =
+        error instanceof Error ? error.message : "unknown configuration error";
+      logger.error(
+        `Credit check unavailable for tenant ${tenantId}: ${reason}`,
+        undefined,
+        error,
+      );
+      throw new AppError(
+        ErrorCode.CREDIT_CHECK_UNAVAILABLE,
+        503,
+        "Credit check unavailable: the credit bureau provider is not configured",
+        { reason },
+      );
+    }
     let report: CreditReport;
 
     try {

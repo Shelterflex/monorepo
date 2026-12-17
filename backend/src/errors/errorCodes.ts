@@ -101,6 +101,8 @@ export enum ErrorCode {
 
   // Credit score
   NO_SCORE_YET = "NO_SCORE_YET",
+  /** No real credit bureau provider is configured, so a credit check cannot run. */
+  CREDIT_CHECK_UNAVAILABLE = "CREDIT_CHECK_UNAVAILABLE",
 
   // Deprecation
   API_VERSION_DEPRECATED = "API_VERSION_DEPRECATED",
@@ -137,6 +139,7 @@ export const ERROR_CLASSIFICATION: Record<string, ErrorClassification> = {
   [ErrorCode.DUPLICATE_REQUEST]: "permanent",
   [ErrorCode.REQUEST_IN_FLIGHT]: "transient",
   [ErrorCode.NO_SCORE_YET]: "permanent",
+  [ErrorCode.CREDIT_CHECK_UNAVAILABLE]: "transient",
   [ErrorCode.API_VERSION_DEPRECATED]: "permanent",
   [ErrorCode.INSPECTOR_NOT_BONDED]: "permanent",
 };
