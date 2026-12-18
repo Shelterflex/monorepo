@@ -192,6 +192,7 @@ describe('Payments webhook', () => {
     const init = await request(app)
       .post('/api/staking/deposit/initiate')
       .set('Authorization', `Bearer ${token}`)
+      .set('Idempotency-Key', crypto.randomUUID())
       .send({ quoteId: quote.quoteId, paymentRail: 'paystack' })
       .expect(201)
 
