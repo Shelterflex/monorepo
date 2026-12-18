@@ -91,15 +91,19 @@ describe('Staking Position (Real Adapter)', () => {
   })
 
   it('should return 503 when MVP staking contract is unavailable', async () => {
-    vi.spyOn(RealSorobanAdapter.prototype, 'mvpStakedBalance').mockImplementation(undefined as any)
+    const original = RealSorobanAdapter.prototype.mvpStakedBalance
+    ;(RealSorobanAdapter.prototype as unknown as Record<string, unknown>).mvpStakedBalance = undefined
+    try {
+      const response = await request(app)
+        .get('/api/staking/mvp-position')
+        .set('Authorization', `Bearer ${authToken}`)
+        .set('x-wallet-address', walletAddress)
+        .expect(503)
 
-    const response = await request(app)
-      .get('/api/staking/mvp-position')
-      .set('Authorization', `Bearer ${authToken}`)
-      .set('x-wallet-address', walletAddress)
-      .expect(503)
-
-    expect(response.body.error).toBeDefined()
-    expect(response.body.error.code).toBe('SERVICE_UNAVAILABLE')
+      expect(response.body.error).toBeDefined()
+      expect(response.body.error.code).toBe('SERVICE_UNAVAILABLE')
+    } finally {
+      RealSorobanAdapter.prototype.mvpStakedBalance = original
+    }
   })
 })
