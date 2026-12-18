@@ -44,6 +44,7 @@ import {
 } from "./services/conversionSagaService.js";
 import { createWalletRouter } from "./routes/wallet.js";
 import { createNgnWalletRouter } from "./routes/ngnWallet.js";
+import { createWalletBalanceRouter } from "./routes/walletBalance.js";
 import { createAdminRiskRouter } from "./routes/adminRisk.js";
 import { createAdminWithdrawalsRouter } from "./routes/adminWithdrawals.js";
 import { createRiskRouter } from "./routes/risk.js";
@@ -345,6 +346,21 @@ export function createApp() {
     ? new PostgresLinkedAddressStore()
     : new InMemoryLinkedAddressStore();
   const ngnWalletService = new NgnWalletService();
+  const walletBalanceRouter = createWalletBalanceRouter({
+    ngnWalletService,
+    adapter: sorobanAdapter,
+    resolveWalletAddress: async (userId) => {
+      if (env.CUSTODIAL_MODE_ENABLED) {
+        try {
+          return await walletService.getPublicAddress(userId);
+        } catch (error) {
+          if (error instanceof Error && error.message.includes("Wallet not found")) return null;
+          throw error;
+        }
+      }
+      return linkedAddressStore.getLinkedAddress(userId);
+    },
+  });
 
   // Initialize rewards data layer - use persistent implementation when DATABASE_URL is set
   const rewardsDataLayer = process.env.DATABASE_URL
@@ -701,6 +717,7 @@ export function createApp() {
     createWalletRateLimiter(env),
     createWalletRouter(walletService),
   );
+  app.use("/api/v1/wallet", walletBalanceRouter);
   app.use("/api/v1/wallet/ngn", createNgnWalletRouter(ngnWalletService));
   app.use("/api/v1/risk", createRiskRouter(ngnWalletService));
   app.use("/api/v1/admin/risk", createAdminRiskRouter(ngnWalletService));
@@ -759,6 +776,7 @@ export function createApp() {
       createWalletRateLimiter(env),
       createWalletRouter(walletService),
     );
+    app.use("/api/wallet", walletBalanceRouter);
     app.use("/api/wallet/ngn", createNgnWalletRouter(ngnWalletService));
     app.use("/api/risk", createRiskRouter(ngnWalletService));
     app.use("/api/admin/risk", createAdminRiskRouter(ngnWalletService));

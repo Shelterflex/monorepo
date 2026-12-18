@@ -891,6 +891,36 @@ paths:
           $ref: "#/components/responses/Error"
         default:
           $ref: "#/components/responses/Error"
+  /api/wallet/balance:
+    get:
+      summary: Get combined wallet balances
+      description:
+        "The caller's balances across currencies, for the multi-currency
+        wallet view: the NGN wallet (from the wallet ledger) and the on-chain USDC
+        balance of the caller's wallet (custodial wallet, or linked address when
+        custodial mode is off). The wallet address is never taken from the request.
+        If the chain cannot be read, the response is still 200 with the NGN
+        balance, `partial: true`, and USDC listed in `unavailable` with reason
+        `CHAIN_UNAVAILABLE`. A caller with no wallet gets reason `NO_WALLET` and
+        `partial: false`.
+
+        "
+      operationId: getMultiCurrencyBalance
+      tags:
+        - Wallet
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Balances, possibly partial
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MultiCurrencyBalanceResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        default:
+          $ref: "#/components/responses/Error"
   /api/wallet/ngn/balance:
     get:
       summary: Get the NGN wallet balance
@@ -15830,6 +15860,57 @@ components:
           type: string
         bankName:
           type: string
+    MultiCurrencyBalanceResponse:
+      type: object
+      required:
+        - balances
+        - partial
+        - unavailable
+      properties:
+        balances:
+          type: array
+          items:
+            type: object
+            required:
+              - currency
+              - available
+              - held
+              - total
+            properties:
+              currency:
+                type: string
+                enum:
+                  - NGN
+                  - USDC
+                  - REWARDS
+              available:
+                type: number
+              held:
+                type: number
+              total:
+                type: number
+        partial:
+          type: boolean
+          description: True when a balance is missing because the chain could not be read.
+        unavailable:
+          type: array
+          items:
+            type: object
+            required:
+              - currency
+              - reason
+            properties:
+              currency:
+                type: string
+                enum:
+                  - NGN
+                  - USDC
+                  - REWARDS
+              reason:
+                type: string
+                enum:
+                  - CHAIN_UNAVAILABLE
+                  - NO_WALLET
     NgnBalanceResponse:
       type: object
       properties:
