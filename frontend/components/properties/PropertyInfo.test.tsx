@@ -1,7 +1,7 @@
 // PropertyInfo.test.tsx – component tests for PropertyInfo
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@/components/__tests__/test-utils';
+import { render, screen, fireEvent, waitFor } from '@/components/__tests__/test-utils';
 import { PropertyInfo } from '@/components/properties/PropertyInfo';
 import '@testing-library/jest-dom';
 
@@ -45,7 +45,7 @@ describe('PropertyInfo component', () => {
 
   it('calls onFavoriteToggle when favorite button is clicked', () => {
     render(<PropertyInfo {...defaultProps} />);
-    const favoriteBtn = screen.getByRole('button', { name: /heart/i });
+    const favoriteBtn = screen.getByRole('button', { name: /add to favorites/i });
     fireEvent.click(favoriteBtn);
     expect(mockOnFavoriteToggle).toHaveBeenCalledTimes(1);
   });
@@ -57,11 +57,11 @@ describe('PropertyInfo component', () => {
 
     const { showSuccessToast } = await import('@/lib/toast');
     render(<PropertyInfo {...defaultProps} />);
-    const shareBtn = screen.getByRole('button', { name: /share2/i });
+    const shareBtn = screen.getByRole('button', { name: /share property/i });
     fireEvent.click(shareBtn);
     expect(writeTextMock).toHaveBeenCalledWith(window.location.href);
     // Wait for toast call
-    expect(showSuccessToast).toHaveBeenCalledWith('Link copied to clipboard!');
+    await waitFor(() => expect(showSuccessToast).toHaveBeenCalledWith('Link copied to clipboard!'));
   });
 
   it('shows error toast when clipboard write fails', async () => {
@@ -71,10 +71,12 @@ describe('PropertyInfo component', () => {
 
     const { showErrorToast } = await import('@/lib/toast');
     render(<PropertyInfo {...defaultProps} />);
-    const shareBtn = screen.getByRole('button', { name: /share2/i });
+    const shareBtn = screen.getByRole('button', { name: /share property/i });
     fireEvent.click(shareBtn);
     expect(writeTextMock).toHaveBeenCalled();
     // The component passes the error object and a custom message
-    expect(showErrorToast).toHaveBeenCalledWith(error, 'Failed to copy link. Please try again.');
+    await waitFor(() =>
+      expect(showErrorToast).toHaveBeenCalledWith(error, 'Failed to copy link. Please try again.'),
+    );
   });
 });
