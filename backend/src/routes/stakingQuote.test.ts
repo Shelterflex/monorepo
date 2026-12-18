@@ -7,6 +7,7 @@ import { createApp } from '../app.js'
 import { quoteStore } from '../models/quoteStore.js'
 import { depositStore } from '../models/depositStore.js'
 import { sessionStore, userStore } from '../models/authStore.js'
+import { resetRateLimitStore } from '../middleware/comprehensiveRateLimit.js'
 import { env } from '../schemas/env.js'
 
 // Override the env value for tests
@@ -68,6 +69,7 @@ describe('Staking Quote API', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
     process.env.QUOTE_EXPIRY_MS = '50'
+    await resetRateLimitStore()
     app = createApp()
     await quoteStore.clear()
     await depositStore.clear()
@@ -146,6 +148,7 @@ describe('Quote Expiry - Time-Based Rejection', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
     process.env.QUOTE_EXPIRY_MS = '50'
+    await resetRateLimitStore()
     app = createApp()
     await quoteStore.clear()
     await depositStore.clear()
@@ -190,6 +193,7 @@ describe('Quote Expiry - Status Transitions', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
     process.env.QUOTE_EXPIRY_MS = '50'
+    await resetRateLimitStore()
     app = createApp()
     await quoteStore.clear()
     await depositStore.clear()
@@ -256,6 +260,7 @@ describe('Quote Expiry - Reuse Prevention', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
     process.env.QUOTE_EXPIRY_MS = '50'
+    await resetRateLimitStore()
     app = createApp()
     await quoteStore.clear()
     await depositStore.clear()
@@ -315,6 +320,7 @@ describe('Quote Expiry - Boundary Conditions', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
     process.env.QUOTE_EXPIRY_MS = '50'
+    await resetRateLimitStore()
     app = createApp()
     await quoteStore.clear()
     await depositStore.clear()

@@ -19,6 +19,7 @@ members = [
   "oracle_price_feeds",
   "allowlist_registry",
   "governance",
+  "vesting_schedule",
 ]
 
 [profile.release]

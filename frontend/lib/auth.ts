@@ -1,25 +1,24 @@
 import { clearAuthenticatedOfflineState } from "./offline-session";
-import { secureStorage } from "./secure-storage";
 
 const TOKEN_KEY = "shelterflex_token";
 
-export async function getToken(): Promise<string | null> {
+export function getToken(): string | null {
   if (typeof window === "undefined") return null;
-  return await secureStorage.getItem(TOKEN_KEY);
+  return localStorage.getItem(TOKEN_KEY);
 }
 
-export async function setToken(token: string): Promise<void> {
+export function setToken(token: string): void {
   if (typeof window === "undefined") return;
-  await secureStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(TOKEN_KEY, token);
 }
 
 export function clearToken(): void {
   if (typeof window === "undefined") return;
-  secureStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(TOKEN_KEY);
 }
 
-export async function isAuthenticated(): Promise<boolean> {
-  return !!(await getToken());
+export function isAuthenticated(): boolean {
+  return !!getToken();
 }
 
 export async function logout(): Promise<void> {
@@ -34,13 +33,13 @@ export async function logout(): Promise<void> {
 // Function to handle post-authentication redirect
 export function handleAuthRedirect(returnTo?: string): void {
   if (typeof window === "undefined") return;
-  
+
   const targetUrl = returnTo ? decodeURIComponent(returnTo) : "/";
-  
+
   // Prevent infinite redirect loops
   if (window.location.pathname === targetUrl) {
     return;
   }
-  
+
   window.location.href = targetUrl;
 }

@@ -34,7 +34,14 @@ type QueryFn = (text: string, params?: unknown[]) => Promise<QueryResult>
 /** Installs a fake pool whose `query` is driven by `impl`. Returns the spy so tests can inspect calls. */
 function usePool(impl: QueryFn) {
   const query = vi.fn(impl)
-  vi.mocked(getPool).mockResolvedValue({ query } as never)
+  vi.mocked(getPool).mockResolvedValue({
+    query: (text: string, params?: unknown[]) => {
+      if (text.includes('FROM user_roles')) {
+        return Promise.resolve({ rows: [] })
+      }
+      return query(text, params)
+    },
+  } as never)
   return query
 }
 
@@ -79,19 +86,21 @@ describe('settlement admin routes (#2118)', () => {
     })
 
     it('POST replay rejects a non-admin tenant with 403', async () => {
+      const query = usePool(async () => ({ rows: [dlqRow] }))
       const res = await request(app)
         .post(`/api/admin/settlement-dlq/${DLQ_ID}/replay`)
         .set(tenantHeader)
 
       expect(res.status).toBe(403)
-      expect(getPool).not.toHaveBeenCalled()
+      expect(query).not.toHaveBeenCalled()
     })
 
     it('GET list rejects a non-admin tenant with 403', async () => {
+      const query = usePool(async () => ({ rows: [dlqRow] }))
       const res = await request(app).get('/api/admin/settlement-dlq').set(tenantHeader)
 
       expect(res.status).toBe(403)
-      expect(getPool).not.toHaveBeenCalled()
+      expect(query).not.toHaveBeenCalled()
     })
 
     it('ignores the legacy x-admin-secret header when the shared secret is disabled', async () => {
