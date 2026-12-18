@@ -272,10 +272,13 @@ router.post('/logout', async (req: Request, res: Response) => {
 router.post('/logout-all', authenticateToken, async (req: AuthenticatedRequest, res: Response) => {
   const email = req.user!.email
   const count = await sessionStore.revokeAllByEmail(email)
-  const refreshCount = await refreshTokenStore.invalidateAllByUserId(req.user!.id)
+  // Each login issues an access session and a refresh token in the same family.
+  // Both are revoked, but they are one session, so only access sessions are counted
+  // (matching sessionStore.revokeAllSessions).
+  await refreshTokenStore.invalidateAllByUserId(req.user!.id)
   clearRefreshCookie(res)
-  auditAuthLogoutAll(req, { userId: req.user!.id, sessionCount: count + refreshCount })
-  res.json({ message: `Logged out from ${count + refreshCount} session(s)` })
+  auditAuthLogoutAll(req, { userId: req.user!.id, sessionCount: count })
+  res.json({ message: `Logged out from ${count} session(s)` })
 })
 
 function bearerToken(req: Request): string | undefined {

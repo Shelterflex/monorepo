@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import request from 'supertest'
 import { createApp } from '../app.js'
-import { outboxStore } from '../outbox/store.js'
+import { InMemoryOutboxStore, outboxStore } from '../outbox/store.js'
 import { _resetDurableIdempotencyMemory } from '../services/durableIdempotencyService.js'
 
 // Mock authenticateToken to bypass authentication for functional tests
@@ -169,7 +169,7 @@ describe('POST /api/payments/confirm', () => {
 
       expect(res1.status).toBeGreaterThanOrEqual(200)
       expect(res1.status).toBeLessThan(300)
-      const countAfterFirst = (await outboxStore.listPending()).length
+      const countAfterFirst = (await outboxStore.listAll()).length
 
       const res2 = await request(app)
         .post('/api/payments/confirm')
@@ -180,7 +180,7 @@ describe('POST /api/payments/confirm', () => {
       expect(res2.headers['x-idempotent-replay']).toBe('true')
       expect(res2.body.outboxId).toBe(res1.body.outboxId)
       expect(res2.body.txId).toBe(res1.body.txId)
-      const countAfterSecond = (await outboxStore.listPending()).length
+      const countAfterSecond = (await outboxStore.listAll()).length
       expect(countAfterSecond).toBe(countAfterFirst)
     })
 
@@ -211,23 +211,51 @@ describe('POST /api/payments/confirm', () => {
         externalRef: 'pi_durable_concurrent_001',
       }
 
-      const [resA, resB] = await Promise.all([
-        request(app)
-          .post('/api/payments/confirm')
-          .set('x-idempotency-key', 'pay-key-concurrent-001')
-          .send(payload),
-        request(app)
-          .post('/api/payments/confirm')
-          .set('x-idempotency-key', 'pay-key-concurrent-001')
-          .send(payload),
-      ])
+      // Hold the first request inside its handler so the duplicate is guaranteed
+      // to arrive while the key is still "processing". Without this the first
+      // request usually finishes before the second is dispatched, and the second
+      // is (correctly) served as a 2xx replay instead of a 409.
+      const realCreate = InMemoryOutboxStore.prototype.create
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const createSpy = vi
+        .spyOn(InMemoryOutboxStore.prototype, 'create')
+        .mockImplementation(async function (this: InMemoryOutboxStore, input) {
+          // Only the first call waits; a duplicate that slips through fails fast.
+          if (createSpy.mock.calls.length === 1) await gate
+          return realCreate.call(this, input)
+        })
 
-      const statuses = [resA.status, resB.status].sort()
-      expect(statuses[0]).toBeGreaterThanOrEqual(200)
-      expect(statuses[0]).toBeLessThan(300)
-      expect(statuses[1]).toBe(409)
-      const rejected = resA.status === 409 ? resA : resB
-      expect(rejected.body.error.code).toBe('REQUEST_IN_FLIGHT')
+      try {
+        const first = request(app)
+          .post('/api/payments/confirm')
+          .set('x-idempotency-key', 'pay-key-concurrent-001')
+          .send(payload)
+          .then((res) => res)
+        await vi.waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1))
+
+        const resB = await request(app)
+          .post('/api/payments/confirm')
+          .set('x-idempotency-key', 'pay-key-concurrent-001')
+          .send(payload)
+
+        release()
+        const resA = await first
+
+        const statuses = [resA.status, resB.status].sort()
+        expect(statuses[0]).toBeGreaterThanOrEqual(200)
+        expect(statuses[0]).toBeLessThan(300)
+        expect(statuses[1]).toBe(409)
+        const rejected = resA.status === 409 ? resA : resB
+        expect(rejected.body.error.code).toBe('REQUEST_IN_FLIGHT')
+        // The duplicate must never reach the handler.
+        expect(createSpy).toHaveBeenCalledTimes(1)
+      } finally {
+        release()
+        createSpy.mockRestore()
+      }
     })
   })
 })
