@@ -297,6 +297,8 @@ describe('auth store with a failing Postgres', () => {
 
 describe('auth store with the in-memory backend selected', () => {
   beforeEach(() => {
+    // Calls logged by the failing-Postgres suite above must not leak into these assertions.
+    vi.clearAllMocks()
     process.env.AUTH_STORE = 'memory'
     userStore.clear()
     sessionStore.clear()

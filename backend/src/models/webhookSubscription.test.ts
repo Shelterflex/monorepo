@@ -1,10 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 // Postgres is "down": every repository call rejects, so the stores serve from
-// their in-memory fallback.
-const down = (code?: string) => async () => {
-  throw Object.assign(new Error('connection refused to db.internal user=alice@example.com'), { code })
-}
+// their in-memory fallback. vi.mock factories are hoisted to the top of the
+// file, so the helper they use must be hoisted with them via vi.hoisted.
+const { down } = vi.hoisted(() => ({
+  down: (code?: string) => async () => {
+    throw Object.assign(new Error('connection refused to db.internal user=alice@example.com'), { code })
+  },
+}))
 
 vi.mock('../repositories/WebhookRepository.js', () => ({
   PostgresWebhookSubscriptionRepository: class {
