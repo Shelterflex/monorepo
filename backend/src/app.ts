@@ -451,7 +451,6 @@ export function createApp() {
     );
     rentReleaseDisputeWorker.start(rentReleaseDisputeIntervalMs);
     workers.push(rentReleaseDisputeWorker);
-
   }
 
   // Job Scheduler — swap to Postgres store when DATABASE_URL is set
@@ -470,10 +469,10 @@ export function createApp() {
   }
 
   // Register notification job handler
-  const notificationService = getNotificationService()
-  jobScheduler.registerHandler('notification.send', async (job) => {
-    await notificationService.send(job.payload as any)
-  })
+  const notificationService = getNotificationService();
+  jobScheduler.registerHandler("notification.send", async (job) => {
+    await notificationService.send(job.payload as any);
+  });
 
   // Register webhook delivery job handler
   jobScheduler.registerHandler("webhook.delivery", async (job) => {
@@ -764,7 +763,6 @@ export function createApp() {
 
   app.use("/api/v1/auth", authRouter);
 
-
   // In test mode, also mount routes at /api/ for backward compatibility with existing tests
   if (env.NODE_ENV === "test") {
     app.use("/api/auth", createAuthRateLimiter(env), authRouter);
@@ -997,9 +995,9 @@ export function createApp() {
   );
   app.use("/api/v1/tenant/payments", createTenantPaymentsRouter());
   app.use("/api/v1/notifications", createNotificationsRouter());
-  app.use("/api/admin", createSettlementAdminRouter());
-  app.use("/api/admin", createAdminRolesRouter());
-  app.use("/api/admin/disputes", createDisputeAdminRouter());
+  app.use("/api/v1/admin", createSettlementAdminRouter());
+  app.use("/api/v1/admin", createAdminRolesRouter());
+  app.use("/api/v1/admin/disputes", createDisputeAdminRouter());
   app.use("/api/v1/kyc", createKycRouter());
   app.use("/api/v1/tenant/onboarding", createTenantOnboardingRouter());
   app.use("/api/v1/listings", createListingsRouter());
@@ -1011,7 +1009,6 @@ export function createApp() {
   // Account and data retention routes
   app.use("/api/v1", createAccountRouter());
   app.use("/api/v1", createAdminDataRetentionRouter());
-
 
   // Interactive API documentation
   app.use("/docs", createDocsRouter());
