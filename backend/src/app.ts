@@ -377,9 +377,14 @@ export function createApp() {
   const workers: { stop: () => Promise<void> }[] = [];
 
   // Staking Finalizer Job
+  // Not started in test mode, like every other background worker here: each
+  // createApp() call would otherwise leak a 10s interval that writes to the
+  // module-level job observability state that GET /admin/jobs/health reports.
   const stakingFinalizer = new StakingFinalizer(stakingService);
-  stakingFinalizer.start();
-  workers.push(stakingFinalizer);
+  if (env.NODE_ENV !== "test") {
+    stakingFinalizer.start();
+    workers.push(stakingFinalizer);
+  }
 
   const latePaymentJob = new LatePaymentJob(
     parseInt(
@@ -706,6 +711,10 @@ export function createApp() {
   app.use("/api/v1/admin/risk", createAdminRiskRouter(ngnWalletService));
   app.use("/api/v1/admin", createAdminWithdrawalsRouter(ngnWalletService));
   app.use("/api/v1/payments", createPaymentsRouter(sorobanAdapter));
+  // Mounted ahead of createAdminRouter, which also defines GET
+  // /outbox/dead-letter (legacy, unpaginated) and would otherwise shadow the
+  // documented paginated endpoint.
+  app.use("/api/v1/admin/outbox", createAdminOutboxRouter(sorobanAdapter));
   app.use(
     "/api/v1/admin",
     createAdminRouter(
@@ -764,6 +773,10 @@ export function createApp() {
     app.use("/api/admin/risk", createAdminRiskRouter(ngnWalletService));
     app.use("/api/admin", createAdminWithdrawalsRouter(ngnWalletService));
     app.use("/api/payments", createPaymentsRouter(sorobanAdapter));
+    // Mounted ahead of createAdminRouter, which also defines GET
+    // /outbox/dead-letter (legacy, unpaginated) and would otherwise shadow the
+    // documented paginated endpoint.
+    app.use("/api/admin/outbox", createAdminOutboxRouter(sorobanAdapter));
     app.use(
       "/api/admin",
       createAdminRouter(
@@ -833,8 +846,8 @@ export function createApp() {
     app.use("/api/admin/secrets", createSecretRotationRouter());
     app.use("/api/admin/jobs", createAdminJobsRouter());
     app.use("/api/admin/quota", createAdminQuotaRouter());
+    app.use("/api/admin/users", createAdminUserSessionsRouter());
     app.use("/api/admin/fraud", createAdminFraudRouter());
-    app.use("/api/admin/outbox", createAdminOutboxRouter(sorobanAdapter));
     app.use("/api/admin", createAdminAuditRouter());
     app.use("/api/deals", createDealsRouter());
     app.use("/api", createLeaseAgreementsRouter());
@@ -927,7 +940,6 @@ export function createApp() {
   app.use("/api/v1/admin/jobs", createAdminJobsRouter());
   app.use("/api/v1/admin/quota", createAdminQuotaRouter());
   app.use("/api/v1/admin/fraud", createAdminFraudRouter());
-  app.use("/api/v1/admin/outbox", createAdminOutboxRouter(sorobanAdapter));
   app.use("/api/v1/admin", createAdminAuditRouter());
   app.use("/api/v1/admin/audit-logs", createAdminAuditLogsRouter());
   app.use("/api/v1/deals", createDealsRouter());
