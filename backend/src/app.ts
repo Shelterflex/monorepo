@@ -740,19 +740,6 @@ export function createApp() {
   );
   app.use("/api/v1/deals", createDealsRouter());
   app.use("/api/v1/whistleblower", createWhistleblowerRouter(earningsService));
-  app.use(
-    "/api/v1/staking",
-    createStakingRouter(
-      sorobanAdapter,
-      walletService,
-      linkedAddressStore,
-      ngnWalletService,
-      conversionService,
-      stakingService,
-      receiptRepo,
-      conversionRateService,
-    ),
-  );
   app.use("/api/v1/webhooks", createWebhooksRouter(ngnWalletService));
   app.use("/api/v1/deposits", createDepositsRouter(conversionService));
   app.use("/api/v1/admin/users", createAdminUserSessionsRouter());
