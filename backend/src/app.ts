@@ -321,21 +321,18 @@ export function createApp() {
   };
 
   const decryptorAdapter = {
-    decrypt: async (envelope: unknown) => {
-      const cipherText = Buffer.from(JSON.stringify(envelope), "utf8");
-      const record = envelope as { version: number };
-      void record;
-      const keyVersion = (envelope as any)?.keyVersion;
+    decrypt: async (envelope: unknown, keyVersion: string) => {
       if (typeof keyVersion !== "string" || !keyVersion) {
         throw new Error("Missing key version for decryption");
       }
+      const cipherText = Buffer.from(JSON.stringify(envelope), "utf8");
       return encryptionService.decrypt(cipherText, keyVersion);
     },
   };
 
   const custodialService = new CustodialWalletServiceImpl(
-    keyStoreAdapter as any,
-    decryptorAdapter as any,
+    keyStoreAdapter,
+    decryptorAdapter,
     sorobanConfig.networkPassphrase,
   );
 
@@ -451,7 +448,6 @@ export function createApp() {
     );
     rentReleaseDisputeWorker.start(rentReleaseDisputeIntervalMs);
     workers.push(rentReleaseDisputeWorker);
-
   }
 
   // Job Scheduler — swap to Postgres store when DATABASE_URL is set
@@ -470,10 +466,10 @@ export function createApp() {
   }
 
   // Register notification job handler
-  const notificationService = getNotificationService()
-  jobScheduler.registerHandler('notification.send', async (job) => {
-    await notificationService.send(job.payload as any)
-  })
+  const notificationService = getNotificationService();
+  jobScheduler.registerHandler("notification.send", async (job) => {
+    await notificationService.send(job.payload as any);
+  });
 
   // Register webhook delivery job handler
   jobScheduler.registerHandler("webhook.delivery", async (job) => {
@@ -764,7 +760,6 @@ export function createApp() {
 
   app.use("/api/v1/auth", authRouter);
 
-
   // In test mode, also mount routes at /api/ for backward compatibility with existing tests
   if (env.NODE_ENV === "test") {
     app.use("/api/auth", createAuthRateLimiter(env), authRouter);
@@ -1011,7 +1006,6 @@ export function createApp() {
   // Account and data retention routes
   app.use("/api/v1", createAccountRouter());
   app.use("/api/v1", createAdminDataRetentionRouter());
-
 
   // Interactive API documentation
   app.use("/docs", createDocsRouter());
