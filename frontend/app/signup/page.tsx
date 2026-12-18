@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { useRouter } from "next/navigation";
 import { requestOtp } from "@/lib/authApi";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { accountSignupSchema, type AccountSignupFormValues } from "@/lib/formSchemas";
 import { parseFormError } from "@/lib/formErrors";
@@ -32,7 +32,7 @@ export default function SignupPage() {
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     setError,
     setFocus,
     clearErrors,
@@ -51,7 +51,7 @@ export default function SignupPage() {
     },
   });
 
-  const password = watch("password", "");
+  const password = useWatch({ control, name: "password", defaultValue: "" });
 
   const onSubmit = async (data: AccountSignupFormValues) => {
     startUserRegistration("anonymous");
