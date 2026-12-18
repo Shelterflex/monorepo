@@ -321,21 +321,18 @@ export function createApp() {
   };
 
   const decryptorAdapter = {
-    decrypt: async (envelope: unknown) => {
-      const cipherText = Buffer.from(JSON.stringify(envelope), "utf8");
-      const record = envelope as { version: number };
-      void record;
-      const keyVersion = (envelope as any)?.keyVersion;
+    decrypt: async (envelope: unknown, keyVersion: string) => {
       if (typeof keyVersion !== "string" || !keyVersion) {
         throw new Error("Missing key version for decryption");
       }
+      const cipherText = Buffer.from(JSON.stringify(envelope), "utf8");
       return encryptionService.decrypt(cipherText, keyVersion);
     },
   };
 
   const custodialService = new CustodialWalletServiceImpl(
-    keyStoreAdapter as any,
-    decryptorAdapter as any,
+    keyStoreAdapter,
+    decryptorAdapter,
     sorobanConfig.networkPassphrase,
   );
 
