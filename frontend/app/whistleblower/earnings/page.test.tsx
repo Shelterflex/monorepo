@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import WhistleblowerEarningsPage from './page'
+import { CurrencyProvider } from '@/contexts/CurrencyContext'
 
 // Mock the API module
 vi.mock('@/lib/api/whistleblowerApplications', () => ({
@@ -28,7 +29,7 @@ describe('WhistleblowerEarningsPage', () => {
     const mockGetEarnings = getWhistleblowerEarnings as MockGetEarnings
     mockGetEarnings.mockImplementation(() => new Promise(() => {})) // Never resolves
 
-    render(<WhistleblowerEarningsPage />)
+    render(<CurrencyProvider><WhistleblowerEarningsPage /></CurrencyProvider>)
 
     expect(screen.getByText('Loading earnings...')).toBeInTheDocument()
   })
@@ -78,7 +79,7 @@ describe('WhistleblowerEarningsPage', () => {
     const mockGetEarnings = getWhistleblowerEarnings as MockGetEarnings
     mockGetEarnings.mockResolvedValue(mockResponse)
 
-    render(<WhistleblowerEarningsPage />)
+    render(<CurrencyProvider><WhistleblowerEarningsPage /></CurrencyProvider>)
 
     await waitFor(() => {
       expect(screen.queryByText('Loading earnings...')).not.toBeInTheDocument()
@@ -112,7 +113,7 @@ describe('WhistleblowerEarningsPage', () => {
     const mockGetEarnings = getWhistleblowerEarnings as MockGetEarnings
     mockGetEarnings.mockResolvedValue(mockResponse)
 
-    render(<WhistleblowerEarningsPage />)
+    render(<CurrencyProvider><WhistleblowerEarningsPage /></CurrencyProvider>)
 
     await waitFor(() => {
       expect(screen.queryByText('Loading earnings...')).not.toBeInTheDocument()
@@ -132,7 +133,7 @@ describe('WhistleblowerEarningsPage', () => {
     const mockGetEarnings = getWhistleblowerEarnings as MockGetEarnings
     mockGetEarnings.mockRejectedValue(mockError)
 
-    render(<WhistleblowerEarningsPage />)
+    render(<CurrencyProvider><WhistleblowerEarningsPage /></CurrencyProvider>)
 
     await waitFor(() => {
       expect(screen.queryByText('Loading earnings...')).not.toBeInTheDocument()
@@ -147,7 +148,7 @@ describe('WhistleblowerEarningsPage', () => {
     const mockUseAuthStore = useAuthStore as unknown as Mock
     mockUseAuthStore.mockReturnValue({ user: null })
 
-    render(<WhistleblowerEarningsPage />)
+    render(<CurrencyProvider><WhistleblowerEarningsPage /></CurrencyProvider>)
 
     await waitFor(() => {
       expect(screen.queryByText('Loading earnings...')).not.toBeInTheDocument()
@@ -190,7 +191,7 @@ describe('WhistleblowerEarningsPage', () => {
     const mockGetEarnings = getWhistleblowerEarnings as MockGetEarnings
     mockGetEarnings.mockResolvedValue(mockResponse)
 
-    render(<WhistleblowerEarningsPage />)
+    render(<CurrencyProvider><WhistleblowerEarningsPage /></CurrencyProvider>)
 
     await waitFor(() => {
       expect(screen.queryByText('Loading earnings...')).not.toBeInTheDocument()
@@ -226,7 +227,7 @@ describe('WhistleblowerEarningsPage', () => {
     const mockGetEarnings = getWhistleblowerEarnings as MockGetEarnings
     mockGetEarnings.mockResolvedValue(mockResponse)
 
-    render(<WhistleblowerEarningsPage />)
+    render(<CurrencyProvider><WhistleblowerEarningsPage /></CurrencyProvider>)
 
     await waitFor(() => {
       expect(screen.queryByText('Loading earnings...')).not.toBeInTheDocument()
@@ -249,7 +250,7 @@ describe('WhistleblowerEarningsPage', () => {
     const mockGetEarnings = getWhistleblowerEarnings as MockGetEarnings
     mockGetEarnings.mockResolvedValue(mockResponse)
 
-    render(<WhistleblowerEarningsPage />)
+    render(<CurrencyProvider><WhistleblowerEarningsPage /></CurrencyProvider>)
 
     await waitFor(() => {
       expect(screen.queryByText('Loading earnings...')).not.toBeInTheDocument()
