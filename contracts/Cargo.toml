@@ -18,6 +18,7 @@ members = [
   "multisig_admin",
   "oracle_price_feeds",
   "allowlist_registry",
+  "governance",
   "vesting_schedule",
 ]
 
@@ -34,3 +35,6 @@ lto = true
 [profile.release-with-logs]
 inherits = "release"
 debug-assertions = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
