@@ -77,8 +77,9 @@ function CompareContent() {
 
   useEffect(() => {
     if (!key) return;
-    let cancelled = false;
     const requested = key.split(",");
+    if (requested.length < MIN_COMPARE) return;
+    let cancelled = false;
     listPublicListings({ listingIds: requested, pageSize: requested.length })
       .then((res) => {
         if (cancelled) return;

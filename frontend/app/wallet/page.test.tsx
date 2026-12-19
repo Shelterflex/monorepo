@@ -3,6 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import WalletPage from "./page";
+import { WalletProvider } from "@/contexts/WalletContext";
 
 vi.mock("next/navigation", () => {
   return {
@@ -112,7 +113,7 @@ describe("Wallet CSV export", () => {
   });
 
   it("shows export all entries and hides filtered export when no filters are active", async () => {
-    render(<WalletPage />);
+    render(<WalletProvider><WalletPage /></WalletProvider>);
 
     const exportButton = await screen.findByRole("button", { name: /export csv/i });
     await waitFor(() => expect(exportButton).toBeEnabled());
@@ -127,7 +128,7 @@ describe("Wallet CSV export", () => {
     const mockUseSearchParams = useSearchParams as MockUseSearchParams;
     mockUseSearchParams.mockReturnValue(new URLSearchParams("filter=topups") as any);
 
-    render(<WalletPage />);
+    render(<WalletProvider><WalletPage /></WalletProvider>);
 
     const exportButton = await screen.findByRole("button", { name: /export csv/i });
     await waitFor(() => expect(exportButton).toBeEnabled());
@@ -160,7 +161,7 @@ describe("Wallet CSV export", () => {
       return { entries: [], nextCursor: null };
     });
 
-    render(<WalletPage />);
+    render(<WalletProvider><WalletPage /></WalletProvider>);
 
     const exportButton = await screen.findByRole("button", { name: /export csv/i });
     await waitFor(() => expect(exportButton).toBeEnabled());
