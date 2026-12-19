@@ -40,6 +40,7 @@ import { apiFetch } from "@/lib/api";
 import { SectionBoundary } from "@/components/section-boundary";
 import { formatDate, formatMonthYear } from "@/lib/date";
 import {
+  getTenantCurrentLease,
   getPaymentSchedule,
   getPaymentHistory,
   type TenantCurrentLease,
@@ -69,7 +70,7 @@ export default function TenantDashboard() {
   );
   const [pastPayments, setPastPayments] = useState<PaymentHistoryItem[]>([]);
 
-  const [leaseLoading, setLeaseLoading] = useState(false);
+  const [leaseLoading, setLeaseLoading] = useState(true);
   const [leaseError, setLeaseError] = useState<string | null>(null);
   const [paymentsLoading, setPaymentsLoading] = useState(true);
   const [paymentsError, setPaymentsError] = useState<string | null>(null);
@@ -90,6 +91,21 @@ export default function TenantDashboard() {
       .catch(() => {});
   }, []);
 
+  const loadLease = useCallback(() => {
+    getTenantCurrentLease()
+      .then((res) => {
+        setCurrentLease(res.data);
+        setLeaseError(null);
+      })
+      .catch((err) => {
+        console.error("Failed to load lease:", err);
+        setLeaseError(
+          err instanceof Error ? err.message : "Failed to load lease",
+        );
+      })
+      .finally(() => setLeaseLoading(false));
+  }, []);
+
   const loadPayments = useCallback(() => {
     Promise.all([getPaymentSchedule(), getPaymentHistory({ limit: 10 })])
       .then(([scheduleRes, historyRes]) => {
@@ -107,13 +123,20 @@ export default function TenantDashboard() {
   }, []);
 
   useEffect(() => {
+    loadLease();
+  }, [loadLease]);
+
+  useEffect(() => {
     loadPayments();
   }, [loadPayments]);
 
   // Retry handlers reset to the loading state before re-fetching. Kept separate
   // from the loaders above so the mount effects never call setState synchronously.
-  // TODO: there is no current-lease endpoint yet, so there is nothing to refetch.
-  const retryLease = useCallback(() => {}, []);
+  const retryLease = useCallback(() => {
+    setLeaseLoading(true);
+    setLeaseError(null);
+    loadLease();
+  }, [loadLease]);
 
   const retryPayments = useCallback(() => {
     setPaymentsLoading(true);
