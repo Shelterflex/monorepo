@@ -110,6 +110,11 @@ import {
   initScheduler,
   PostgresJobStore,
 } from "./jobs/scheduler/index.js";
+import { createInspectionJobsRouter } from "./routes/inspectionJobs.js";
+import { createTenantDataExportRouter } from "./routes/tenantDataExport.js";
+import { createErasureRouter } from "./routes/erasure.js";
+import { TENANT_DATA_EXPORT_JOB, generateExport } from "./services/tenantDataExportService.js";
+import { setErasureBalanceProvider } from "./services/erasureGuards.js";
 import { createAdminJobsRouter } from "./routes/adminJobs.js";
 import { createAdminQuotaRouter } from "./routes/adminQuota.js";
 import { getNotificationService } from "./notifications/index.js";
@@ -346,6 +351,8 @@ export function createApp() {
     ? new PostgresLinkedAddressStore()
     : new InMemoryLinkedAddressStore();
   const ngnWalletService = new NgnWalletService();
+  // Account erasure refuses to run unless it can read the user's NGN balance (#2292).
+  setErasureBalanceProvider((userId) => ngnWalletService.getBalance(userId));
   const walletBalanceRouter = createWalletBalanceRouter({
     ngnWalletService,
     adapter: sorobanAdapter,
@@ -480,6 +487,10 @@ export function createApp() {
   );
   // Routes enqueue through getScheduler(), so this instance has to be the shared one (#2052).
   initScheduler(jobScheduler);
+  jobScheduler.registerHandler(TENANT_DATA_EXPORT_JOB, async (job) => {
+    const exportId = String((job.payload as { exportId?: unknown } | undefined)?.exportId ?? "");
+    await generateExport(exportId);
+  });
 
   // Fraud Detection Store — swap to Postgres when DATABASE_URL is set
   if (process.env.DATABASE_URL) {
@@ -766,6 +777,9 @@ export function createApp() {
   app.use("/api/v1/webhooks", createWebhooksRouter(ngnWalletService));
   app.use("/api/v1/deposits", createDepositsRouter(conversionService));
   app.use("/api/v1/admin/users", createAdminUserSessionsRouter());
+  app.use("/api/v1", createInspectionJobsRouter());
+  app.use("/api/v1/tenant/data-export", createTenantDataExportRouter());
+  app.use("/api/v1/tenant/erasure", createErasureRouter());
   app.use("/health", createHealthRouter(sorobanAdapter));
 
   // Global API Rate Limiting

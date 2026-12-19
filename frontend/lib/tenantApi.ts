@@ -344,3 +344,12 @@ export interface TenantCurrentLease {
   landlord: { name: string };
 }
 
+/** The tenant's active lease, or `data: null` when they have none (#2305). */
+export async function getTenantCurrentLease(): Promise<{
+  success: boolean;
+  data: TenantCurrentLease | null;
+}> {
+  return apiGet<{ success: boolean; data: TenantCurrentLease | null }>(
+    "/api/tenant/lease/current",
+  );
+}

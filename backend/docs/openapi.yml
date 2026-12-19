@@ -59,6 +59,328 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         default:
           $ref: "#/components/responses/Error"
+  /api/v1/inspector/jobs:
+    get:
+      summary: List available inspection jobs in the inspector's service areas
+      description: 'Verified inspectors only. Gated by INSPECTOR_DASHBOARD_ENABLED.
+        Jobs are
+
+        filtered to the inspector''s service areas, and to the `area` query when given.
+        (#1903)
+
+        '
+      operationId: listAvailableInspectionJobs
+      tags:
+      - Inspections
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - available
+          default: available
+      - name: area
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Available jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/InspectionJob'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/inspector/jobs/mine:
+    get:
+      summary: List the inspector's own jobs
+      description: Jobs the caller has claimed or submitted. Verified inspectors only.
+        (#1903)
+      operationId: listMyInspectionJobs
+      tags:
+      - Inspections
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The caller's jobs
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/inspector/jobs/{id}/claim:
+    post:
+      summary: Claim an available inspection job
+      description: 'Atomic: when two inspectors race, exactly one succeeds and the
+        other gets 409.
+
+        The claim expires after INSPECTION_CLAIM_WINDOW_HOURS (default 48), after
+
+        which the job returns to available. The listing area must be in the
+
+        inspector''s service areas. (#1903)
+
+        '
+      operationId: claimInspectionJob
+      tags:
+      - Inspections
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Job claimed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    $ref: '#/components/schemas/InspectionJob'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/inspector/jobs/{id}/report:
+    post:
+      summary: Submit the inspection report
+      description: 'Only for the inspector holding a live claim. Moves the job to
+        `submitted`.
+
+        Rules mirror the inspection_reports table: grade A-D, at least 3 unique
+
+        photo keys issued for this job, notes of at least 20 characters. (#1903)
+
+        '
+      operationId: submitInspectionReport
+      tags:
+      - Inspections
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - overallGrade
+              - roomChecklist
+              - photoKeys
+              - notes
+              properties:
+                overallGrade:
+                  type: string
+                  enum:
+                  - A
+                  - B
+                  - C
+                  - D
+                roomChecklist:
+                  type: object
+                  additionalProperties: true
+                photoKeys:
+                  type: array
+                  minItems: 3
+                  maxItems: 50
+                  uniqueItems: true
+                  items:
+                    type: string
+                notes:
+                  type: string
+                  minLength: 20
+                  maxLength: 5000
+      responses:
+        '201':
+          description: Report submitted
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/tenant/data-export:
+    post:
+      summary: Request a personal-data export
+      description: Queues an export of the caller's profile, applications, deals and payment schedules. The archive is built by a scheduled job, stays available for 7 days, and is removed afterwards. At most one export can be active at a time, and at most 3 can be requested in 24 hours.
+      operationId: requestTenantDataExport
+      tags:
+      - Tenant
+      security:
+      - bearerAuth: []
+      responses:
+        '202':
+          description: Export queued
+        '401':
+          description: Authentication required
+        '409':
+          description: An export is already in progress
+        '429':
+          description: Daily export limit reached
+  /api/tenant/data-export/{id}:
+    get:
+      summary: Get the status of a personal-data export
+      description: Returns the export's status. The downloadUrl is included only while the archive is ready, and it expires after 5 minutes. Another user's export id returns 404.
+      operationId: getTenantDataExport
+      tags:
+      - Tenant
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Export status
+        '401':
+          description: Authentication required
+        '404':
+          description: Export not found
+  /api/tenant/erasure:
+    get:
+      summary: Get the latest account erasure request
+      operationId: getAccountErasure
+      tags:
+      - Erasure
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The latest request, or null when there has never been one
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    nullable: true
+                    allOf:
+                    - $ref: '#/components/schemas/ErasureRequest'
+        '401':
+          description: Authentication required
+    post:
+      summary: Request account erasure
+      description: Starts the erasure flow. Refused with 409 while the account has an active or at-risk deal, a pending, approved or processing withdrawal, a non-zero NGN balance, or an open dispute. The response lists the blockers.
+      operationId: requestAccountErasure
+      tags:
+      - Erasure
+      security:
+      - bearerAuth: []
+      responses:
+        '201':
+          description: Request created and pending confirmation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErasureRequestEnvelope'
+        '401':
+          description: Authentication required
+        '409':
+          description: Blocked, or a request is already open
+    delete:
+      summary: Cancel the open account erasure request
+      description: Allowed while the request is pending, or while it is scheduled and before its grace window ends.
+      operationId: cancelAccountErasure
+      tags:
+      - Erasure
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Request cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErasureRequestEnvelope'
+        '401':
+          description: Authentication required
+        '404':
+          description: No open request
+        '409':
+          description: The grace period has ended
+  /api/tenant/erasure/{id}/confirm:
+    post:
+      summary: Confirm a pending account erasure request
+      description: Confirms the request within 30 days of creating it. Blockers are checked again. On success the request is scheduled with a 14-day grace window, after which the account is anonymized and its sessions are revoked.
+      operationId: confirmAccountErasure
+      tags:
+      - Erasure
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Request scheduled for erasure after the grace window
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErasureRequestEnvelope'
+        '401':
+          description: Authentication required
+        '404':
+          description: Request not found
+        '409':
+          description: Not pending, the confirmation window has passed, or blockers apply
   /api/auth/request-otp:
     post:
       summary: Request OTP for email login
