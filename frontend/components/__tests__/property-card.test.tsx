@@ -13,10 +13,15 @@ vi.mock("next/link", () => ({
   default: ({
     children,
     href,
-  }: {
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
     children: React.ReactNode;
     href: string;
-  }) => <a href={href}>{children}</a>,
+  }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
 }));
 
 describe("PropertyImageCarousel", () => {
