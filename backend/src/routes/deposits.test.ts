@@ -136,20 +136,48 @@ describe('POST /api/deposits/confirm', () => {
       providerRef: 'provider-ref-005',
     }
 
-    const [resA, resB] = await Promise.all([
-      request(app)
-        .post('/api/deposits/confirm')
-        .set('x-idempotency-key', 'idem-key-005')
-        .send(payload),
-      request(app)
-        .post('/api/deposits/confirm')
-        .set('x-idempotency-key', 'idem-key-005')
-        .send(payload),
-    ])
+    // Hold the first request inside its handler so the duplicate is guaranteed
+    // to arrive while the key is still "processing". Without this the first
+    // request usually finishes before the second is dispatched, and the second
+    // is (correctly) served as a 200 replay instead of a 409.
+    const realConfirm = depositStore.confirm.bind(depositStore)
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const confirmSpy = vi
+      .spyOn(depositStore, 'confirm')
+      .mockImplementation(async (input) => {
+        // Only the first call waits; a duplicate that slips through fails fast.
+        if (confirmSpy.mock.calls.length === 1) await gate
+        return realConfirm(input)
+      })
 
-    const statuses = [resA.status, resB.status].sort()
-    expect(statuses).toEqual([200, 409])
-    const rejected = resA.status === 409 ? resA : resB
-    expect(rejected.body.error.code).toBe('REQUEST_IN_FLIGHT')
+    try {
+      const first = request(app)
+        .post('/api/deposits/confirm')
+        .set('x-idempotency-key', 'idem-key-005')
+        .send(payload)
+        .then((res) => res)
+      await vi.waitFor(() => expect(confirmSpy).toHaveBeenCalledTimes(1))
+
+      const resB = await request(app)
+        .post('/api/deposits/confirm')
+        .set('x-idempotency-key', 'idem-key-005')
+        .send(payload)
+
+      release()
+      const resA = await first
+
+      const statuses = [resA.status, resB.status].sort()
+      expect(statuses).toEqual([200, 409])
+      const rejected = resA.status === 409 ? resA : resB
+      expect(rejected.body.error.code).toBe('REQUEST_IN_FLIGHT')
+      // The duplicate must never reach the handler.
+      expect(confirmSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      release()
+      confirmSpy.mockRestore()
+    }
   })
 })
