@@ -6864,6 +6864,372 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/v1/tenant/lease/current:
+    get:
+      summary: Get tenant's current active lease
+      description: Returns the tenant's current active lease summary including property details, payment progress, and next payment date. Returns null if no active lease exists.
+      operationId: getTenantCurrentLease
+      tags:
+        - Tenant
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current lease summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/TenantCurrentLease'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/v1/tenant/deals/{dealId}/lease:
+    get:
+      summary: Get detailed lease information for a specific deal
+      description: 'Returns full lease details for a specific deal including property details, lease terms, landlord information, and payment progress. Tenant-scoped: returns 404 if the deal doesn''t belong to the tenant.'
+      operationId: getTenantLeaseDetails
+      tags:
+        - Tenant
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: dealId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: The deal ID to fetch lease details for
+      responses:
+        '200':
+          description: Lease details
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/TenantLeaseDetails'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/landlord/payout-schedule:
+    get:
+      summary: Upcoming payouts, grouped by property and period
+      description: 'Payouts that have not been paid yet (scheduled, processing, delayed or on hold), grouped by property and then by period, with a summary. Net is always gross minus fees. Landlords see only their own payouts.'
+      operationId: getLandlordPayoutSchedule
+      tags:
+      - Landlord
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: propertyId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: grouping
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - weekly
+          - monthly
+          default: monthly
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: Upcoming payouts grouped by property and period
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - data
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: object
+                    properties:
+                      grouping:
+                        type: string
+                        enum:
+                        - weekly
+                        - monthly
+                      properties:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            propertyId:
+                              type: string
+                            propertyName:
+                              type: string
+                            periods:
+                              type: array
+                              items:
+                                $ref: '#/components/schemas/LandlordPayoutPeriod'
+                      summary:
+                        $ref: '#/components/schemas/LandlordPayoutSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/landlord/payout-schedule/payouts:
+    get:
+      summary: Payout history
+      description: Paginated payouts for the landlord, soonest scheduled first. Each payout shows its status, gross, fees and net.
+      operationId: listLandlordPayouts
+      tags:
+      - Landlord
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: propertyId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/LandlordPayoutStatus'
+      - name: channel
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - bank_transfer
+          - mobile_money
+          - crypto_wallet
+          - check
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: One page of payouts
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - data
+                - pagination
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LandlordPayout'
+                  pagination:
+                    type: object
+                    properties:
+                      total:
+                        type: integer
+                      page:
+                        type: integer
+                      pageSize:
+                        type: integer
+                      totalPages:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/landlord/payout-schedule/preference:
+    get:
+      summary: Get payout frequency and destination
+      operationId: getLandlordPayoutPreference
+      tags:
+      - Landlord
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Current payout frequency and destination
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LandlordPayoutPreferenceResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      summary: Update payout frequency and destination
+      description: 'Send schedulePreference, destination, or both. The destination is validated as a 10-digit account number, and the change is audited. Responses show only the last four digits of the account number.'
+      operationId: updateLandlordPayoutPreference
+      tags:
+      - Landlord
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                schedulePreference:
+                  type: string
+                  enum:
+                  - activation
+                  - weekly
+                  - monthly
+                destination:
+                  type: object
+                  required:
+                  - bankName
+                  - accountNumber
+                  - accountName
+                  properties:
+                    bankName:
+                      type: string
+                      minLength: 2
+                      maxLength: 100
+                    accountNumber:
+                      type: string
+                      pattern: '^\d{10}$'
+                    accountName:
+                      type: string
+                      minLength: 2
+                      maxLength: 100
+      responses:
+        '200':
+          description: Updated preference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LandlordPayoutPreferenceResponse'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/landlord/payout-schedule/{payoutId}:
+    get:
+      summary: Get one payout
+      description: Returns 404 for a payout that belongs to another landlord, the same as for one that does not exist.
+      operationId: getLandlordPayout
+      tags:
+      - Landlord
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: payoutId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The payout
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - data
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    $ref: '#/components/schemas/LandlordPayout'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Error'
   /api/admin/secrets/rotate:
     post:
       summary: Rotate a managed secret
