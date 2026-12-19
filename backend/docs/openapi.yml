@@ -10070,6 +10070,460 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/support/messages:
+    post:
+      summary: Submit a contact-form message
+      description: 'Public contact-form submission, with no authentication. Each IP may submit five messages per hour, and the sixth returns 429. Fields are plain text, and HTML tags are rejected.'
+      operationId: submitSupportMessage
+      tags:
+      - Support
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              - email
+              - subject
+              - message
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                phone:
+                  type: string
+                  nullable: true
+                  maxLength: 20
+                subject:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 5000
+      responses:
+        '201':
+          description: Message stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - messageId
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  messageId:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/admin/support/messages:
+    get:
+      summary: List support messages
+      description: Paginated, newest first, with an optional status filter. Requires the support:view permission.
+      operationId: listSupportMessages
+      tags:
+      - Support
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - new
+          - in_progress
+          - resolved
+      responses:
+        '200':
+          description: One page of support messages
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - success
+                - data
+                - pagination
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        messageId:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        email:
+                          type: string
+                        phone:
+                          type: string
+                          nullable: true
+                        subject:
+                          type: string
+                        message:
+                          type: string
+                        status:
+                          type: string
+                          enum:
+                          - new
+                          - in_progress
+                          - resolved
+                        ip:
+                          type: string
+                          nullable: true
+                        userAgent:
+                          type: string
+                          nullable: true
+                        createdAt:
+                          type: string
+                          format: date-time
+                  pagination:
+                    type: object
+                    properties:
+                      page:
+                        type: integer
+                      pageSize:
+                        type: integer
+                      total:
+                        type: integer
+                      totalPages:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/admin/support/messages/{id}:
+    patch:
+      tags:
+        - Support
+      summary: Update a support message's triage status
+      description: |
+        Moves a contact-form message between `new`, `in_progress` and `resolved`.
+        Requires the `support:view` permission. Every change is audit-logged with
+        the previous and new status (#2299).
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [new, in_progress, resolved]
+      responses:
+        '200':
+          description: The updated message
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+        '400':
+          description: Invalid id or status
+        '401':
+          description: Not authenticated
+        '403':
+          description: Caller lacks the support permission
+        '404':
+          description: Message not found
+  /api/v1/deals/{dealId}/tenant-rating:
+    post:
+      summary: Rate the tenant of a deal
+      description: 'Landlord only, once per deal. The deal must be `completed`, or
+        `active`
+
+        and created at least 3 months ago. `overall` is the mean of the three
+
+        dimension scores, rounded to a whole number. (#1905)
+
+        '
+      operationId: createTenantRating
+      tags:
+      - Tenant Rating
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: dealId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - paymentTimeliness
+              - propertyCare
+              - communication
+              properties:
+                paymentTimeliness:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                propertyCare:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                communication:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+                comment:
+                  type: string
+                  maxLength: 500
+      responses:
+        '201':
+          description: Rating created
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/tenant/rating-card:
+    get:
+      summary: Get the caller's rating card aggregate
+      description: Averages per dimension, rating count and up to five recent comments.
+        (#1905)
+      operationId: getTenantRatingCard
+      tags:
+      - Tenant Rating
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Rating card aggregate
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count:
+                    type: integer
+                  averages:
+                    type: object
+                    properties:
+                      paymentTimeliness:
+                        type: number
+                        nullable: true
+                      propertyCare:
+                        type: number
+                        nullable: true
+                      communication:
+                        type: number
+                        nullable: true
+                      overall:
+                        type: number
+                        nullable: true
+                  recentComments:
+                    type: array
+                    items:
+                      type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/tenant/rating-card/share:
+    post:
+      summary: Create a public share link for the rating card
+      description: 'Returns a 128-bit token once. Only its hash is stored, so the
+        token cannot
+
+        be retrieved again; create a new link if it is lost. (#1905)
+
+        '
+      operationId: createRatingCardShare
+      tags:
+      - Tenant Rating
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ttlDays:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+                  default: 7
+      responses:
+        '201':
+          description: Share link created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  token:
+                    type: string
+                    example: 3f9c2a1e7b8d4c6a9e0f1b2c3d4e5f60
+                  url:
+                    type: string
+                    example: /api/v1/public/rating-card/3f9c2a1e7b8d4c6a9e0f1b2c3d4e5f60
+                  expiresAt:
+                    type: string
+                    format: date-time
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/tenant/rating-card/share/{id}:
+    delete:
+      summary: Revoke a share link
+      description: Deleting the share makes its public URL return 404 immediately.
+        (#1905)
+      operationId: revokeRatingCardShare
+      tags:
+      - Tenant Rating
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Share link revoked
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/v1/public/rating-card/{token}:
+    get:
+      summary: View a shared rating card
+      description: 'Unauthenticated and rate-limited per IP. Shows the first name
+        and last
+
+        initial only, with no email, phone or IDs. Responses are never cached.
+
+        Unknown, expired and revoked tokens return 404. (#1905)
+
+        '
+      operationId: getPublicRatingCard
+      tags:
+      - Tenant Rating
+      security: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{32}$
+      responses:
+        '200':
+          description: Public rating card
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                example: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  displayName:
+                    type: string
+                    example: Ada O.
+                  count:
+                    type: integer
+                  averages:
+                    type: object
+                  recentComments:
+                    type: array
+                    items:
+                      type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        default:
+          $ref: '#/components/responses/Error'
   /api/landlord/partner-applications:
     post:
       summary: Submit a partner landlord application

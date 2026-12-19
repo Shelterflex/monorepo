@@ -16,6 +16,7 @@ import { PropertyDescription } from "@/components/properties/PropertyDescription
 import { PropertyAmenities } from "@/components/properties/PropertyAmenities"
 import { PropertyLightbox } from "@/components/properties/PropertyLightbox"
 import { TrustIndicatorBar } from "@/components/properties/TrustIndicatorBar"
+import { ApartmentReviewForm } from "@/components/reviews/ApartmentReviewForm"
 import type { GalleryImage } from "@/components/properties/PropertyLightbox"
 
 const PropertySidebar = dynamic(() =>
@@ -306,6 +307,14 @@ export default function PropertyPageContent({
           </div>
         </div>
       </section>
+
+      {isAuthenticated && (
+        <section className="container mx-auto px-4 pb-12" aria-label="Review this apartment">
+          <SectionBoundary section="property-review-form" userRole="tenant">
+            <ApartmentReviewForm listingId={propertyId} />
+          </SectionBoundary>
+        </section>
+      )}
 
       <PropertyLightbox
         open={showLightbox}

@@ -190,6 +190,8 @@ import { createAdminRolesRouter } from "./routes/adminRoles.js";
 import { createSorobanContractsRouter } from "./routes/sorobanContracts.js";
 import { createContractEventsRouter } from "./routes/contractEvents.js";
 import { createCircuitBreakerRouter } from "./routes/circuitBreaker.js";
+import { createSupportRouter, createAdminSupportRouter } from "./routes/support.js";
+import { createTenantRatingCardRouter } from "./routes/tenantRatingCard.js";
 import { createAdminUserSessionsRouter } from "./routes/adminUserSessions.js";
 
 import { initFraudStore, PostgresFraudStore } from "./fraud/index.js";
@@ -1019,6 +1021,9 @@ export function createApp() {
   app.use("/api/v1/webhooks/kyc", createKycWebhookRouter());
   app.use("/api/webhooks/kyc", createKycWebhookRouter());
   app.use("/api/v1/onboarding", createOnboardingRouter());
+  app.use("/api/v1", createTenantRatingCardRouter());
+  app.use("/api/v1/support", createSupportRouter());
+  app.use("/api/v1/admin/support", createAdminSupportRouter());
 
   // Account and data retention routes
   app.use("/api/v1", createAccountRouter());

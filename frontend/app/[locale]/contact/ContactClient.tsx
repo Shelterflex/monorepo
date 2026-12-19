@@ -6,6 +6,7 @@ import { ArrowLeft, Send, Mail, Phone, MapPin, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/card'
+import { submitSupportMessage } from '@/lib/api/support'
 import { useTranslations } from "next-intl"
 
 export default function ContactPage() {
@@ -42,9 +43,29 @@ export default function ContactPage() {
     setError(null)
     setFieldErrors({})
 
-    // TODO: no support-message endpoint exists yet; wire this up once it does.
-    setError(t("form.failedGeneric"))
-    setLoading(false)
+    try {
+      await submitSupportMessage(formData)
+      setSubmitted(true)
+      setFormData({ name: '', email: '', phone: '', subject: '', message: '' })
+      setTimeout(() => setSubmitted(false), 5000)
+    } catch (err) {
+      if (err instanceof Error) {
+        // Check if it's an ApiError with field validation errors
+        const apiError = err as any
+        if (apiError.details) {
+          setFieldErrors(apiError.details as Record<string, string>)
+          setError(t("form.failedDescription"))
+        } else {
+          // If it's a TypeError or network error, show generic error, otherwise show err.message
+          const isNetworkError = err.name === 'TypeError' || err.message?.includes('fetch') || err.message?.includes('network')
+          setError(isNetworkError ? t("form.failedGeneric") : (err.message || t("form.failedGeneric")))
+        }
+      } else {
+        setError(t("form.failedGeneric"))
+      }
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (

@@ -142,6 +142,8 @@ export type AuditEventType =
   | 'AGREEMENT_FULLY_EXECUTED'
   // Landlord verification
   | 'LANDLORD_VERIFICATION_UPDATED'
+  // Support inbox triage (#2299)
+  | 'SUPPORT_MESSAGE_STATUS_UPDATED'
   // Landlord payout schedule and destination (#2055)
   | 'LANDLORD_PAYOUT_PREFERENCE_UPDATED'
   // State-changing operations (auto-generated)
