@@ -200,6 +200,8 @@ import { createCircuitBreakerRouter } from "./routes/circuitBreaker.js";
 import { createSupportRouter, createAdminSupportRouter } from "./routes/support.js";
 import { createTenantRatingCardRouter } from "./routes/tenantRatingCard.js";
 import { createAdminUserSessionsRouter } from "./routes/adminUserSessions.js";
+import { createPropertiesRouter } from "./routes/properties.js";
+import { createAdminHealthSnapshotRouter } from "./routes/adminHealthSnapshot.js";
 
 import { initFraudStore, PostgresFraudStore } from "./fraud/index.js";
 import { createAdminFraudRouter } from "./routes/adminFraud.js";
@@ -770,6 +772,10 @@ export function createApp() {
   );
   app.use("/api/v1/admin/secrets", createSecretRotationRouter());
   app.use("/api/v1/admin/jobs", createAdminJobsRouter());
+  app.use(
+    "/api/v1/admin/health-snapshot",
+    createAdminHealthSnapshotRouter({ sorobanAdapter }),
+  );
   app.use("/api/v1/admin/quota", createAdminQuotaRouter());
   app.use("/api/v1/admin/webhook-replay", createWebhookReplayRouter());
   app.use(
@@ -881,6 +887,10 @@ export function createApp() {
     );
     app.use("/api/admin/secrets", createSecretRotationRouter());
     app.use("/api/admin/jobs", createAdminJobsRouter());
+    app.use(
+      "/api/admin/health-snapshot",
+      createAdminHealthSnapshotRouter({ sorobanAdapter }),
+    );
     app.use("/api/admin/quota", createAdminQuotaRouter());
     app.use("/api/admin/users", createAdminUserSessionsRouter());
     app.use("/api/admin/fraud", createAdminFraudRouter());
@@ -936,6 +946,7 @@ export function createApp() {
     app.use("/api/kyc", createKycRouter());
     app.use("/api/tenant/onboarding", createTenantOnboardingRouter());
     app.use("/api/listings", createListingsRouter());
+    app.use("/api/properties", createPropertiesRouter());
     app.use("/api/onboarding", createOnboardingRouter());
     app.use("/api/admin", createSettlementAdminRouter());
     app.use("/api/admin", createAdminRolesRouter());
@@ -1042,6 +1053,9 @@ export function createApp() {
   app.use("/api/v1", createTenantRatingCardRouter());
   app.use("/api/v1/support", createSupportRouter());
   app.use("/api/v1/admin/support", createAdminSupportRouter());
+
+  // Public property browse/search — the frontend calls these unauthenticated.
+  app.use("/api/v1/properties", createPropertiesRouter());
 
   // Account and data retention routes
   app.use("/api/v1", createAccountRouter());
