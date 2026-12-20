@@ -626,6 +626,89 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         default:
           $ref: "#/components/responses/Error"
+  /api/admin/health-snapshot:
+    get:
+      summary: Platform health snapshot for the admin dashboard
+      description: >
+        Composes service health (api, database, soroban), job-queue depths
+        (outbox, scheduled jobs) and the process error rate into the payload
+        rendered by the admin Platform Health page. A failing dependency is
+        reported as degraded or offline and never fails the whole response.
+        Requires an admin session with the system:view permission.
+      operationId: getAdminHealthSnapshot
+      tags:
+        - Admin
+      security:
+        - bearerAdminAuth: []
+      responses:
+        "200":
+          description: Health snapshot
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - capturedAt
+                  - services
+                  - queues
+                  - errorRate
+                properties:
+                  capturedAt:
+                    type: string
+                    format: date-time
+                  services:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - name
+                        - status
+                        - uptimeSeconds
+                      properties:
+                        name:
+                          type: string
+                        status:
+                          type: string
+                          enum: [healthy, degraded, offline]
+                        uptimeSeconds:
+                          type: integer
+                        version:
+                          type: string
+                  queues:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - name
+                        - depth
+                        - workers
+                      properties:
+                        name:
+                          type: string
+                        depth:
+                          type: integer
+                        workers:
+                          type: integer
+                  errorRate:
+                    type: object
+                    required:
+                      - window
+                      - rate
+                      - total
+                    properties:
+                      window:
+                        type: string
+                      rate:
+                        type: number
+                      total:
+                        type: integer
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Error"
+
   /api/admin/jobs/health:
     get:
       summary: Scheduled job and worker health
@@ -12712,6 +12795,249 @@ paths:
         default:
           $ref: "#/components/responses/Error"
 
+  /api/properties:
+    get:
+      summary: List public property listings
+      description: >
+        Returns approved listings only, with publicly visible fields. Used by the
+        properties page, compare page and dashboards via frontend/lib/propertiesApi.ts.
+        Pass listingIds (comma-separated, max 50) to fetch specific listings;
+        without it the endpoint accepts the same filters as /api/properties/search.
+      operationId: listPublicProperties
+      tags:
+        - Properties
+      parameters:
+        - name: listingIds
+          in: query
+          required: false
+          description: Comma-separated listing ids (max 50)
+          schema:
+            type: string
+        - name: city
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: area
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: minBedrooms
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxBedrooms
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: minBathrooms
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxBathrooms
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: minAnnualRent
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxAnnualRent
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: query
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [price_asc, price_desc, newest, bedrooms_desc]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      security: []
+      responses:
+        "200":
+          description: Page of public listings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - total
+                  - page
+                  - pageSize
+                  - totalPages
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PublicListing"
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  pageSize:
+                    type: integer
+                  totalPages:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /api/properties/search:
+    get:
+      summary: Search public property listings
+      description: >
+        Searches approved listings with the filters sent by
+        frontend/lib/propertiesApi.ts (PropertySearchFilters). Only approved
+        listings and publicly visible fields are returned.
+      operationId: searchPublicProperties
+      tags:
+        - Properties
+      parameters:
+        - name: city
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: area
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: minBedrooms
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxBedrooms
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: minBathrooms
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxBathrooms
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: minAnnualRent
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: maxAnnualRent
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+        - name: query
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sortBy
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [price_asc, price_desc, newest, bedrooms_desc]
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: pageSize
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      security: []
+      responses:
+        "200":
+          description: Page of matching public listings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - data
+                  - total
+                  - page
+                  - pageSize
+                  - totalPages
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PublicListing"
+                  total:
+                    type: integer
+                  page:
+                    type: integer
+                  pageSize:
+                    type: integer
+                  totalPages:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        default:
+          $ref: "#/components/responses/Error"
+
   /api/listings/{id}:
     parameters:
       - name: id
@@ -17547,6 +17873,66 @@ components:
             ID of the deal this listing is linked to (only present if status
             is rented)
           example: 550e8400-e29b-41d4-a716-446655440001
+    PublicListing:
+      type: object
+      description: >
+        Public view of a listing. Private fields (negotiated landlord rate,
+        review metadata, deal links, trust score) are never exposed here.
+      required:
+        - listingId
+        - whistleblowerId
+        - address
+        - bedrooms
+        - bathrooms
+        - annualRentNgn
+        - photos
+        - status
+        - createdAt
+        - updatedAt
+      properties:
+        listingId:
+          type: string
+          format: uuid
+        whistleblowerId:
+          type: string
+        address:
+          type: string
+        city:
+          type: string
+          nullable: true
+        area:
+          type: string
+          nullable: true
+        bedrooms:
+          type: integer
+        bathrooms:
+          type: integer
+        annualRentNgn:
+          type: integer
+        outrightPriceNgn:
+          type: integer
+          nullable: true
+        installmentBasePriceNgn:
+          type: integer
+          nullable: true
+        hasApprovedInspection:
+          type: boolean
+        description:
+          type: string
+          nullable: true
+        photos:
+          type: array
+          items:
+            type: string
+            format: uri
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     DealStatus:
       type: string
       enum:
