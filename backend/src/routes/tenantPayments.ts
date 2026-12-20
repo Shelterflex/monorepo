@@ -466,6 +466,107 @@ router.post(
   },
 )
 
+router.get(
+  '/:paymentId/full-payment/preview',
+  authenticateToken,
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const userId = req.user?.id
+      if (!userId) {
+        throw new AppError(ErrorCode.UNAUTHORIZED, 401, 'User not authenticated')
+      }
+
+      const { paymentId } = req.params
+      const { dealStore } = await import('../models/dealStore.js')
+
+      const deal = await dealStore.findById(paymentId)
+      if (!deal) {
+        throw new AppError(ErrorCode.NOT_FOUND, 404, 'Payment not found')
+      }
+
+      if (deal.tenantId !== userId) {
+        throw new AppError(ErrorCode.FORBIDDEN, 403, 'Unauthorized')
+      }
+
+      const { settleFullPaymentIncentive } = await import('../services/fullPaymentIncentiveSettlement.js')
+      const breakdown = await settleFullPaymentIncentive({
+        dealId: deal.id,
+        grossAmountNgn: deal.annualRentNgn,
+      })
+
+      res.json({
+        success: true,
+        data: {
+          paymentId: deal.id,
+          breakdown: {
+            totalAmount: breakdown.landlordNetAmountNgn + breakdown.platformAmountNgn + (breakdown.reporterAmountNgn || 0),
+            platformShare: breakdown.platformAmountNgn,
+            reporterShare: breakdown.reporterAmountNgn || null,
+            landlordAmount: breakdown.landlordNetAmountNgn,
+            currency: 'NGN',
+          },
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        },
+      })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
+router.post(
+  '/:paymentId/full-payment/confirm',
+  authenticateToken,
+  durableIdempotency((req) => `tenant:${(req as AuthenticatedRequest).user!.id}:full-payment:${req.params.paymentId}`),
+  async (req: AuthenticatedRequest, res: Response, next) => {
+    try {
+      const userId = req.user?.id
+      if (!userId) {
+        throw new AppError(ErrorCode.UNAUTHORIZED, 401, 'User not authenticated')
+      }
+
+      const { paymentId } = req.params
+      const { dealStore } = await import('../models/dealStore.js')
+
+      const deal = await dealStore.findById(paymentId)
+      if (!deal) {
+        throw new AppError(ErrorCode.NOT_FOUND, 404, 'Payment not found')
+      }
+
+      if (deal.tenantId !== userId) {
+        throw new AppError(ErrorCode.FORBIDDEN, 403, 'Unauthorized')
+      }
+
+      const { settleFullPaymentIncentive } = await import('../services/fullPaymentIncentiveSettlement.js')
+      const breakdown = await settleFullPaymentIncentive({
+        dealId: deal.id,
+        grossAmountNgn: deal.annualRentNgn,
+      })
+
+      const reference = `FULL-${deal.id.substring(0, 8).toUpperCase()}-${Date.now()}`
+
+      res.status(200).json({
+        success: true,
+        data: {
+          paymentId: deal.id,
+          reference,
+          breakdown: {
+            totalAmount: breakdown.landlordNetAmountNgn + breakdown.platformAmountNgn + (breakdown.reporterAmountNgn || 0),
+            platformShare: breakdown.platformAmountNgn,
+            reporterShare: breakdown.reporterAmountNgn || null,
+            landlordAmount: breakdown.landlordNetAmountNgn,
+            currency: 'NGN',
+          },
+          paidAt: new Date().toISOString(),
+          status: 'confirmed' as const,
+        },
+      })
+    } catch (error) {
+      next(error)
+    }
+  },
+)
+
 export function createTenantPaymentsRouter(): Router {
   return router;
 }
