@@ -13,7 +13,7 @@ The platform combines three layers:
  
 
 | Role                    | Description                                                                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ----------------------- | -------------------------------------------------------------------------------- |
 | **Tenant**              | Browses listings, pays a 20–40% deposit upfront, repays the balance over time                                                                                 |
 | **Landlord**            | Lists properties directly, receives guaranteed/partial payments, avoids agent fees                                                                            |
 | **Whistleblower**       | Reports fraudulent or inaccurate listings and earns on-chain rewards — functioning as a decentralized trust layer and organic quality-signal for the platform |
