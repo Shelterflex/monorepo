@@ -55,6 +55,14 @@ export const envSchema = z.object({
   QUOTE_SLIPPAGE_PERCENT: z.coerce.number().min(0).max(1).default(0.005),
   // OTP delivery provider: 'console' for dev, 'email' for production
   OTP_DELIVERY_PROVIDER: z.enum(['console', 'email']).default('console'),
+  // KYC verification provider: 'stub' auto-approves (non-production only),
+  // 'real' calls an external provider and requires the credentials below.
+  KYC_PROVIDER_TYPE: z.enum(['stub', 'real']).default('stub'),
+  KYC_PROVIDER_API_KEY: z.string().optional(),
+  KYC_PROVIDER_BASE_URL: z.preprocess(
+    (v) => (v === '' || v === undefined ? undefined : v),
+    z.string().url().optional(),
+  ),
   // Resend configuration (required for email OTP delivery)
   RESEND_API_KEY: z.string().optional(),
   RESEND_FROM_EMAIL: z.string().email().optional(),
@@ -172,6 +180,13 @@ export const envSchema = z.object({
   }, {
     message: 'CONVERSION_RATE_URL is required when CONVERSION_PROVIDER is "http"',
     path: ['CONVERSION_RATE_URL'],
+  })
+  .refine((data) => {
+    if (data.KYC_PROVIDER_TYPE !== 'real') return true
+    return !!data.KYC_PROVIDER_API_KEY && !!data.KYC_PROVIDER_BASE_URL
+  }, {
+    message: 'KYC_PROVIDER_API_KEY and KYC_PROVIDER_BASE_URL are required when KYC_PROVIDER_TYPE is "real"',
+    path: ['KYC_PROVIDER_API_KEY'],
   })
   .refine((data) => data.CONVERSION_RATE_MIN < data.CONVERSION_RATE_MAX, {
     message: 'CONVERSION_RATE_MIN must be less than CONVERSION_RATE_MAX',

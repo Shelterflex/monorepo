@@ -247,14 +247,22 @@ describe("kycProvider", () => {
   describe("createKycProvider", () => {
     it("defaults to the stub provider when no provider type is configured", () => {
       delete process.env.KYC_PROVIDER_TYPE;
+      process.env.NODE_ENV = "test";
       const provider = createKycProvider();
       expect(provider.name).toBe("stub");
     });
 
-    it("uses the stub provider for unrecognized provider types", () => {
-      process.env.KYC_PROVIDER_TYPE = "something-else";
+    it("uses the stub provider when explicitly configured outside production", () => {
+      process.env.KYC_PROVIDER_TYPE = "stub";
+      process.env.NODE_ENV = "development";
       const provider = createKycProvider();
       expect(provider.name).toBe("stub");
+    });
+
+    it("rejects unrecognized provider types as configuration errors", () => {
+      process.env.KYC_PROVIDER_TYPE = "something-else";
+      process.env.NODE_ENV = "test";
+      expect(() => createKycProvider()).toThrow(/Unknown KYC_PROVIDER_TYPE/);
     });
 
     it("constructs the real provider when explicitly configured with credentials", () => {
@@ -272,6 +280,36 @@ describe("kycProvider", () => {
       delete process.env.KYC_PROVIDER_BASE_URL;
 
       expect(() => createKycProvider()).toThrow();
+    });
+
+    describe("in production", () => {
+      beforeEach(() => {
+        process.env.NODE_ENV = "production";
+      });
+
+      it("refuses the stub default so submissions cannot be auto-approved", () => {
+        delete process.env.KYC_PROVIDER_TYPE;
+        expect(() => createKycProvider()).toThrow(/stub provider/);
+      });
+
+      it("refuses an explicit stub provider", () => {
+        process.env.KYC_PROVIDER_TYPE = "stub";
+        expect(() => createKycProvider()).toThrow(/stub provider/);
+      });
+
+      it("still rejects unknown provider types", () => {
+        process.env.KYC_PROVIDER_TYPE = "persona";
+        expect(() => createKycProvider()).toThrow(/Unknown KYC_PROVIDER_TYPE/);
+      });
+
+      it("constructs the real provider when configured with credentials", () => {
+        process.env.KYC_PROVIDER_TYPE = "real";
+        process.env.KYC_PROVIDER_API_KEY = "test-api-key";
+        process.env.KYC_PROVIDER_BASE_URL = "https://kyc.example.com";
+
+        const provider = createKycProvider();
+        expect(provider.name).toBe("real");
+      });
     });
   });
 });
