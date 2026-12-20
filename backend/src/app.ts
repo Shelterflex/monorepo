@@ -199,6 +199,8 @@ import { createContractEventsRouter } from "./routes/contractEvents.js";
 import { createCircuitBreakerRouter } from "./routes/circuitBreaker.js";
 import { createSupportRouter, createAdminSupportRouter } from "./routes/support.js";
 import { createTenantRatingCardRouter } from "./routes/tenantRatingCard.js";
+import { createTenantSavedPropertiesRouter } from "./routes/tenantSavedProperties.js";
+import { createApartmentReviewsRouter } from "./routes/apartmentReviews.js";
 import { createAdminUserSessionsRouter } from "./routes/adminUserSessions.js";
 
 import { initFraudStore, PostgresFraudStore } from "./fraud/index.js";
@@ -784,6 +786,8 @@ export function createApp() {
   app.use("/api/v1", createInspectionJobsRouter());
   app.use("/api/v1/tenant/data-export", createTenantDataExportRouter());
   app.use("/api/v1/tenant/erasure", createErasureRouter());
+  app.use("/api/v1/tenant/saved-properties", createTenantSavedPropertiesRouter());
+  app.use("/api/v1/apartment-reviews", createApartmentReviewsRouter());
   app.use("/health", createHealthRouter(sorobanAdapter));
 
   // Global API Rate Limiting
