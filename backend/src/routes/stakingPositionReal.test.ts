@@ -89,4 +89,21 @@ describe('Staking Position (Real Adapter)', () => {
       claimable: '4.560000',
     })
   })
+
+  it('should return 503 when MVP staking contract is unavailable', async () => {
+    const original = RealSorobanAdapter.prototype.mvpStakedBalance
+    ;(RealSorobanAdapter.prototype as unknown as Record<string, unknown>).mvpStakedBalance = undefined
+    try {
+      const response = await request(app)
+        .get('/api/staking/mvp-position')
+        .set('Authorization', `Bearer ${authToken}`)
+        .set('x-wallet-address', walletAddress)
+        .expect(503)
+
+      expect(response.body.error).toBeDefined()
+      expect(response.body.error.code).toBe('SERVICE_UNAVAILABLE')
+    } finally {
+      RealSorobanAdapter.prototype.mvpStakedBalance = original
+    }
+  })
 })

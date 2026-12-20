@@ -44,6 +44,7 @@ import {
 } from "./services/conversionSagaService.js";
 import { createWalletRouter } from "./routes/wallet.js";
 import { createNgnWalletRouter } from "./routes/ngnWallet.js";
+import { createWalletBalanceRouter } from "./routes/walletBalance.js";
 import { createAdminRiskRouter } from "./routes/adminRisk.js";
 import { createAdminWithdrawalsRouter } from "./routes/adminWithdrawals.js";
 import { createRiskRouter } from "./routes/risk.js";
@@ -106,8 +107,14 @@ import { metricsMiddleware } from "./middleware/metricsMiddleware.js";
 import {
   JobScheduler,
   initJobStore,
+  initScheduler,
   PostgresJobStore,
 } from "./jobs/scheduler/index.js";
+import { createInspectionJobsRouter } from "./routes/inspectionJobs.js";
+import { createTenantDataExportRouter } from "./routes/tenantDataExport.js";
+import { createErasureRouter } from "./routes/erasure.js";
+import { TENANT_DATA_EXPORT_JOB, generateExport } from "./services/tenantDataExportService.js";
+import { setErasureBalanceProvider } from "./services/erasureGuards.js";
 import { createAdminJobsRouter } from "./routes/adminJobs.js";
 import { createAdminQuotaRouter } from "./routes/adminQuota.js";
 import { getNotificationService } from "./notifications/index.js";
@@ -152,6 +159,7 @@ import { createFeatureFlagsRouter } from "./routes/featureFlags.js";
 import { createTenantApplicationsRouter } from "./routes/tenantApplications.js";
 import { createTenantPaymentsRouter } from "./routes/tenantPayments.js";
 import { createTenantLeaseRouter } from "./routes/tenantLease.js";
+import { createLandlordPayoutScheduleRouter } from "./routes/landlordPayoutSchedule.js";
 import { createNotificationsRouter } from "./routes/notifications.js";
 import { createSettlementAdminRouter } from "./routes/settlementAdmin.js";
 import { createDisputeAdminRouter } from "./routes/disputeAdmin.js";
@@ -189,10 +197,9 @@ import { createAdminRolesRouter } from "./routes/adminRoles.js";
 import { createSorobanContractsRouter } from "./routes/sorobanContracts.js";
 import { createContractEventsRouter } from "./routes/contractEvents.js";
 import { createCircuitBreakerRouter } from "./routes/circuitBreaker.js";
+import { createSupportRouter, createAdminSupportRouter } from "./routes/support.js";
 import { createTenantRatingCardRouter } from "./routes/tenantRatingCard.js";
-import { createInspectionJobsRouter } from "./routes/inspectionJobs.js";
-import { createAdminInspectionJobsRouter } from "./routes/adminInspectionJobs.js";
-import { createGovernanceRouter } from "./routes/governance.js";
+import { createAdminUserSessionsRouter } from "./routes/adminUserSessions.js";
 
 import { initFraudStore, PostgresFraudStore } from "./fraud/index.js";
 import { createAdminFraudRouter } from "./routes/adminFraud.js";
@@ -324,21 +331,18 @@ export function createApp() {
   };
 
   const decryptorAdapter = {
-    decrypt: async (envelope: unknown) => {
-      const cipherText = Buffer.from(JSON.stringify(envelope), "utf8");
-      const record = envelope as { version: number };
-      void record;
-      const keyVersion = (envelope as any)?.keyVersion;
+    decrypt: async (envelope: unknown, keyVersion: string) => {
       if (typeof keyVersion !== "string" || !keyVersion) {
         throw new Error("Missing key version for decryption");
       }
+      const cipherText = Buffer.from(JSON.stringify(envelope), "utf8");
       return encryptionService.decrypt(cipherText, keyVersion);
     },
   };
 
   const custodialService = new CustodialWalletServiceImpl(
-    keyStoreAdapter as any,
-    decryptorAdapter as any,
+    keyStoreAdapter,
+    decryptorAdapter,
     sorobanConfig.networkPassphrase,
   );
 
@@ -351,6 +355,23 @@ export function createApp() {
     ? new PostgresLinkedAddressStore()
     : new InMemoryLinkedAddressStore();
   const ngnWalletService = new NgnWalletService();
+  // Account erasure refuses to run unless it can read the user's NGN balance (#2292).
+  setErasureBalanceProvider((userId) => ngnWalletService.getBalance(userId));
+  const walletBalanceRouter = createWalletBalanceRouter({
+    ngnWalletService,
+    adapter: sorobanAdapter,
+    resolveWalletAddress: async (userId) => {
+      if (env.CUSTODIAL_MODE_ENABLED) {
+        try {
+          return await walletService.getPublicAddress(userId);
+        } catch (error) {
+          if (error instanceof Error && error.message.includes("Wallet not found")) return null;
+          throw error;
+        }
+      }
+      return linkedAddressStore.getLinkedAddress(userId);
+    },
+  });
 
   // Initialize rewards data layer - use persistent implementation when DATABASE_URL is set
   const rewardsDataLayer = process.env.DATABASE_URL
@@ -383,9 +404,14 @@ export function createApp() {
   const workers: { stop: () => Promise<void> }[] = [];
 
   // Staking Finalizer Job
+  // Not started in test mode, like every other background worker here: each
+  // createApp() call would otherwise leak a 10s interval that writes to the
+  // module-level job observability state that GET /admin/jobs/health reports.
   const stakingFinalizer = new StakingFinalizer(stakingService);
-  stakingFinalizer.start();
-  workers.push(stakingFinalizer);
+  if (env.NODE_ENV !== "test") {
+    stakingFinalizer.start();
+    workers.push(stakingFinalizer);
+  }
 
   const latePaymentJob = new LatePaymentJob(
     parseInt(
@@ -454,7 +480,6 @@ export function createApp() {
     );
     rentReleaseDisputeWorker.start(rentReleaseDisputeIntervalMs);
     workers.push(rentReleaseDisputeWorker);
-
   }
 
   // Job Scheduler — swap to Postgres store when DATABASE_URL is set
@@ -464,6 +489,12 @@ export function createApp() {
   const jobScheduler = new JobScheduler(
     parseInt(process.env.JOB_SCHEDULER_POLL_MS ?? "5000", 10),
   );
+  // Routes enqueue through getScheduler(), so this instance has to be the shared one (#2052).
+  initScheduler(jobScheduler);
+  jobScheduler.registerHandler(TENANT_DATA_EXPORT_JOB, async (job) => {
+    const exportId = String((job.payload as { exportId?: unknown } | undefined)?.exportId ?? "");
+    await generateExport(exportId);
+  });
 
   // Fraud Detection Store — swap to Postgres when DATABASE_URL is set
   if (process.env.DATABASE_URL) {
@@ -471,10 +502,10 @@ export function createApp() {
   }
 
   // Register notification job handler
-  const notificationService = getNotificationService()
-  jobScheduler.registerHandler('notification.send', async (job) => {
-    await notificationService.send(job.payload as any)
-  })
+  const notificationService = getNotificationService();
+  jobScheduler.registerHandler("notification.send", async (job) => {
+    await notificationService.send(job.payload as any);
+  });
 
   // Register webhook delivery job handler
   jobScheduler.registerHandler("webhook.delivery", async (job) => {
@@ -706,11 +737,16 @@ export function createApp() {
     createWalletRateLimiter(env),
     createWalletRouter(walletService),
   );
+  app.use("/api/v1/wallet", walletBalanceRouter);
   app.use("/api/v1/wallet/ngn", createNgnWalletRouter(ngnWalletService));
   app.use("/api/v1/risk", createRiskRouter(ngnWalletService));
   app.use("/api/v1/admin/risk", createAdminRiskRouter(ngnWalletService));
   app.use("/api/v1/admin", createAdminWithdrawalsRouter(ngnWalletService));
   app.use("/api/v1/payments", createPaymentsRouter(sorobanAdapter));
+  // Mounted ahead of createAdminRouter, which also defines GET
+  // /outbox/dead-letter (legacy, unpaginated) and would otherwise shadow the
+  // documented paginated endpoint.
+  app.use("/api/v1/admin/outbox", createAdminOutboxRouter(sorobanAdapter));
   app.use(
     "/api/v1/admin",
     createAdminRouter(
@@ -742,32 +778,18 @@ export function createApp() {
   );
   app.use("/api/v1/deals", createDealsRouter());
   app.use("/api/v1/whistleblower", createWhistleblowerRouter(earningsService));
-  app.use(
-    "/api/v1/staking",
-    createStakingRouter(
-      sorobanAdapter,
-      walletService,
-      linkedAddressStore,
-      ngnWalletService,
-      conversionService,
-      stakingService,
-      receiptRepo,
-      conversionRateService,
-    ),
-  );
   app.use("/api/v1/webhooks", createWebhooksRouter(ngnWalletService));
   app.use("/api/v1/deposits", createDepositsRouter(conversionService));
-  app.use("/api/v1", createTenantRatingCardRouter());
+  app.use("/api/v1/admin/users", createAdminUserSessionsRouter());
   app.use("/api/v1", createInspectionJobsRouter());
-  app.use("/api/v1/admin", createAdminInspectionJobsRouter());
-  app.use("/api/v1/governance", createGovernanceRouter());
+  app.use("/api/v1/tenant/data-export", createTenantDataExportRouter());
+  app.use("/api/v1/tenant/erasure", createErasureRouter());
   app.use("/health", createHealthRouter(sorobanAdapter));
 
   // Global API Rate Limiting
   app.use("/api/v1", createComprehensiveRateLimiter());
 
   app.use("/api/v1/auth", authRouter);
-
 
   // In test mode, also mount routes at /api/ for backward compatibility with existing tests
   if (env.NODE_ENV === "test") {
@@ -781,11 +803,16 @@ export function createApp() {
       createWalletRateLimiter(env),
       createWalletRouter(walletService),
     );
+    app.use("/api/wallet", walletBalanceRouter);
     app.use("/api/wallet/ngn", createNgnWalletRouter(ngnWalletService));
     app.use("/api/risk", createRiskRouter(ngnWalletService));
     app.use("/api/admin/risk", createAdminRiskRouter(ngnWalletService));
     app.use("/api/admin", createAdminWithdrawalsRouter(ngnWalletService));
     app.use("/api/payments", createPaymentsRouter(sorobanAdapter));
+    // Mounted ahead of createAdminRouter, which also defines GET
+    // /outbox/dead-letter (legacy, unpaginated) and would otherwise shadow the
+    // documented paginated endpoint.
+    app.use("/api/admin/outbox", createAdminOutboxRouter(sorobanAdapter));
     app.use(
       "/api/admin",
       createAdminRouter(
@@ -855,8 +882,8 @@ export function createApp() {
     app.use("/api/admin/secrets", createSecretRotationRouter());
     app.use("/api/admin/jobs", createAdminJobsRouter());
     app.use("/api/admin/quota", createAdminQuotaRouter());
+    app.use("/api/admin/users", createAdminUserSessionsRouter());
     app.use("/api/admin/fraud", createAdminFraudRouter());
-    app.use("/api/admin/outbox", createAdminOutboxRouter(sorobanAdapter));
     app.use("/api/admin", createAdminAuditRouter());
     app.use("/api/deals", createDealsRouter());
     app.use("/api", createLeaseAgreementsRouter());
@@ -900,13 +927,16 @@ export function createApp() {
     );
     app.use("/api/landlord", authenticateToken, createLandlordRouter());
     app.use("/api/tenant/applications", createTenantApplicationsRouter());
-    app.use("/api/tenant/lease", createTenantLeaseRouter());
     app.use(
       "/api/whistleblower/applications",
       createWhistleblowerApplicationsRouter(),
     );
     app.use("/api/tenant/payments", createTenantPaymentsRouter());
     app.use("/api/notifications", createNotificationsRouter());
+    app.use("/api/kyc", createKycRouter());
+    app.use("/api/tenant/onboarding", createTenantOnboardingRouter());
+    app.use("/api/listings", createListingsRouter());
+    app.use("/api/onboarding", createOnboardingRouter());
     app.use("/api/admin", createSettlementAdminRouter());
     app.use("/api/admin", createAdminRolesRouter());
   }
@@ -946,7 +976,6 @@ export function createApp() {
   app.use("/api/v1/admin/jobs", createAdminJobsRouter());
   app.use("/api/v1/admin/quota", createAdminQuotaRouter());
   app.use("/api/v1/admin/fraud", createAdminFraudRouter());
-  app.use("/api/v1/admin/outbox", createAdminOutboxRouter(sorobanAdapter));
   app.use("/api/v1/admin", createAdminAuditRouter());
   app.use("/api/v1/admin/audit-logs", createAdminAuditLogsRouter());
   app.use("/api/v1/deals", createDealsRouter());
@@ -992,32 +1021,31 @@ export function createApp() {
   app.use("/api/v1/landlord", authenticateToken, createLandlordRouter());
   app.use("/api/v1/admin", createAdminLandlordVerificationRouter());
   app.use("/api/v1/tenant/applications", createTenantApplicationsRouter());
-  app.use("/api/v1/tenant/lease", createTenantLeaseRouter());
+  app.use("/api/v1", createTenantLeaseRouter());
+  app.use("/api/v1/landlord/payout-schedule", createLandlordPayoutScheduleRouter());
   app.use(
     "/api/v1/whistleblower/applications",
     createWhistleblowerApplicationsRouter(),
   );
-  app.use("/api/tenant/payments", createTenantPaymentsRouter());
-  app.use("/api/notifications", createNotificationsRouter());
-  app.use("/api/admin", createSettlementAdminRouter());
-  app.use("/api/admin", createAdminRolesRouter());
-  app.use("/api/admin/disputes", createDisputeAdminRouter());
-  app.use("/api/kyc", createKycRouter());
-  app.use("/api/tenant/onboarding", createTenantOnboardingRouter());
-  app.use("/api/listings", createListingsRouter());
+  app.use("/api/v1/tenant/payments", createTenantPaymentsRouter());
+  app.use("/api/v1/notifications", createNotificationsRouter());
+  app.use("/api/v1/admin", createSettlementAdminRouter());
+  app.use("/api/v1/admin", createAdminRolesRouter());
+  app.use("/api/v1/admin/disputes", createDisputeAdminRouter());
+  app.use("/api/v1/kyc", createKycRouter());
+  app.use("/api/v1/tenant/onboarding", createTenantOnboardingRouter());
+  app.use("/api/v1/listings", createListingsRouter());
   app.use("/api/v1", createListingApplicationsRouter());
+  app.use("/api/v1/webhooks/kyc", createKycWebhookRouter());
   app.use("/api/webhooks/kyc", createKycWebhookRouter());
-  app.use("/api/onboarding", createOnboardingRouter());
-  app.use("/api", createTenantRatingCardRouter());
-  app.use("/api", createInspectionJobsRouter());
-  app.use("/api/admin", createAdminInspectionJobsRouter());
-  app.use("/api/governance", createGovernanceRouter());
-  }
+  app.use("/api/v1/onboarding", createOnboardingRouter());
+  app.use("/api/v1", createTenantRatingCardRouter());
+  app.use("/api/v1/support", createSupportRouter());
+  app.use("/api/v1/admin/support", createAdminSupportRouter());
 
   // Account and data retention routes
   app.use("/api/v1", createAccountRouter());
   app.use("/api/v1", createAdminDataRetentionRouter());
-
 
   // Interactive API documentation
   app.use("/docs", createDocsRouter());

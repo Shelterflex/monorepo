@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import request from 'supertest'
 import { createApp } from '../app.js'
+import { sessionStore, userStore } from '../models/authStore.js'
 
 describe('Contract Events API', () => {
   let app: any
@@ -53,9 +54,26 @@ describe('Contract Events API', () => {
       }
     })
 
-    it('should return 404 when dealId is missing', async () => {
+    // `/deals/:dealId/on-chain-events` cannot match an empty dealId, so Express
+    // falls through to the deals router. Its mount strips the extra slash and the
+    // request is served by `GET /api/deals/:dealId` (dealId "on-chain-events"),
+    // which authenticates before looking anything up.
+    it('should require authentication when dealId is missing', async () => {
       const response = await request(app)
         .get('/api/deals//on-chain-events')
+        .expect(401)
+
+      expect(response.body.error.code).toBe('UNAUTHORIZED')
+    })
+
+    it('should return 404 when dealId is missing for an authenticated caller', async () => {
+      const token = 'contract-events-missing-deal-token'
+      const user = await userStore.getOrCreateByEmail('contract-events@example.com')
+      await sessionStore.create(user.email, token)
+
+      const response = await request(app)
+        .get('/api/deals//on-chain-events')
+        .set('Authorization', `Bearer ${token}`)
         .expect(404)
 
       expect(response.body.error).toBeDefined()

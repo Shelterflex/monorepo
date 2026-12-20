@@ -147,13 +147,16 @@ describe('Active session management (#1907)', () => {
         .get(`/api/admin/users/${victim!.id}/sessions`)
         .set('Authorization', `Bearer ${adminLogin.token}`)
         .expect(200)
-      expect(list.body.sessions).toHaveLength(2)
+      // Admin routes use the documented { success, data } envelope (docs/openapi.yml).
+      expect(list.body.success).toBe(true)
+      expect(list.body.data.sessions).toHaveLength(2)
 
       const res = await agent
         .delete(`/api/admin/users/${victim!.id}/sessions`)
         .set('Authorization', `Bearer ${adminLogin.token}`)
         .expect(200)
-      expect(res.body.revoked).toBe(2)
+      expect(res.body.success).toBe(true)
+      expect(res.body.data.revoked).toBe(2)
 
       await agent.get('/api/auth/me').set('Authorization', `Bearer ${v1.token}`).expect(401)
       await agent.get('/api/auth/me').set('Authorization', `Bearer ${v2.token}`).expect(401)

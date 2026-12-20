@@ -208,14 +208,14 @@ export interface CreateDisputeResponse {
 }
 
 export async function getMyDisputes(): Promise<GetMyDisputesResponse> {
-  return apiGet<GetMyDisputesResponse>("/api/tenant/payments/disputes");
+  return apiGet<GetMyDisputesResponse>("/api/v1/tenant/payments/disputes");
 }
 
 export async function createDispute(
   data: CreateDisputeRequest,
 ): Promise<CreateDisputeResponse> {
   return apiPost<CreateDisputeResponse>(
-    "/api/tenant/payments/disputes",
+    "/api/v1/tenant/payments/disputes",
     data,
   );
 }
@@ -271,20 +271,20 @@ export async function getPaymentHistory(params?: {
 }
 
 export async function getWalletBalance(): Promise<WalletBalanceResponse> {
-  return apiGet<WalletBalanceResponse>("/api/tenant/payments/wallet");
+  return apiGet<WalletBalanceResponse>("/api/v1/tenant/payments/wallet");
 }
 
 export async function initiateQuickPay(
   data: QuickPayRequest,
 ): Promise<QuickPayResponse> {
-  return apiPost<QuickPayResponse>("/api/tenant/payments/quick-pay", data);
+  return apiPost<QuickPayResponse>("/api/v1/tenant/payments/quick-pay", data);
 }
 
 export async function initiateWalletTopUp(
   data: WalletTopUpRequest,
 ): Promise<WalletTopUpResponse> {
   return apiPost<WalletTopUpResponse>(
-    "/api/tenant/payments/wallet/topup",
+    "/api/v1/tenant/payments/wallet/topup",
     data,
   );
 }
@@ -344,27 +344,12 @@ export interface TenantCurrentLease {
   landlord: { name: string };
 }
 
+/** The tenant's active lease, or `data: null` when they have none (#2305). */
 export async function getTenantCurrentLease(): Promise<{
   success: boolean;
-  data: TenantCurrentLease;
+  data: TenantCurrentLease | null;
 }> {
-  return apiGet<{ success: boolean; data: TenantCurrentLease }>(
+  return apiGet<{ success: boolean; data: TenantCurrentLease | null }>(
     "/api/tenant/lease/current",
-  );
-}
-
-export async function getTenantLeaseDetails(
-  dealId: string,
-): Promise<{ success: boolean; data: TenantLeaseDetails }> {
-  return apiGet<{ success: boolean; data: TenantLeaseDetails }>(
-    `/api/tenant/deals/${dealId}/lease`,
-  );
-}
-
-export async function getTenantLeaseDocuments(
-  dealId: string,
-): Promise<{ success: boolean; data: TenantLeaseDocument[] }> {
-  return apiGet<{ success: boolean; data: TenantLeaseDocument[] }>(
-    `/api/tenant/deals/${dealId}/documents`,
   );
 }

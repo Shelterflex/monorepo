@@ -1,4 +1,4 @@
-import { apiFetch, type ApiError } from '../api'
+import { apiPost } from '@/lib/apiClient'
 
 export interface SupportMessageRequest {
   name: string
@@ -14,22 +14,20 @@ export interface SupportMessageResponse {
 }
 
 /**
- * Submits a support message to the backend.
- * 
- * @param data - The support message data
- * @returns Promise resolving to the response with messageId
- * @throws ApiError if the request fails
+ * Submits a contact-form message through the shared API client (#2300).
+ *
+ * On a 400 the thrown `ApiError` carries `details` as a `{ field: message }`
+ * map, which the contact form shows next to each field.
+ *
+ * @throws ApiError when the request fails
  */
 export async function submitSupportMessage(
-  data: SupportMessageRequest
+  data: SupportMessageRequest,
 ): Promise<SupportMessageResponse> {
-  const response = await apiFetch<SupportMessageResponse>('/api/support/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(data),
-  })
-
-  return response
+  const body: SupportMessageRequest = {
+    ...data,
+    // An empty optional phone is sent as absent, not as an empty string.
+    ...(data.phone?.trim() ? { phone: data.phone.trim() } : { phone: undefined }),
+  }
+  return apiPost<SupportMessageResponse>('/api/support/messages', body)
 }

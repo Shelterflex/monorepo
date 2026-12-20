@@ -13,9 +13,12 @@ export function createAdminOutboxRouter(adapter?: SorobanAdapter) {
   const router = Router()
   const sender = adapter ? new OutboxSender(adapter) : null
 
-  // All routes require authentication + super_admin
-  router.use(authenticateToken)
-  router.use(requirePermission("outbox", "manage"))
+  // Every route requires authentication + the outbox:manage permission.
+  // The guard is attached per route rather than with router.use() so that
+  // this router can be mounted ahead of createAdminRouter (which serves
+  // /outbox, /outbox/health and /outbox/:id/retry under its own
+  // chain_admin permission) without applying outbox:manage to those paths.
+  const guard = [authenticateToken, requirePermission("outbox", "manage")]
 
   /**
    * GET /api/admin/outbox/dead-letter
@@ -23,6 +26,7 @@ export function createAdminOutboxRouter(adapter?: SorobanAdapter) {
    */
   router.get(
     "/dead-letter",
+    ...guard,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10))
@@ -83,6 +87,7 @@ export function createAdminOutboxRouter(adapter?: SorobanAdapter) {
    */
   router.post(
     "/dead-letter/:id/retry",
+    ...guard,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { id } = req.params
@@ -124,6 +129,7 @@ export function createAdminOutboxRouter(adapter?: SorobanAdapter) {
    */
   router.post(
     "/dead-letter/bulk-retry",
+    ...guard,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { eventType } = req.body
@@ -165,6 +171,7 @@ export function createAdminOutboxRouter(adapter?: SorobanAdapter) {
    */
   router.delete(
     "/dead-letter/:id",
+    ...guard,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { id } = req.params

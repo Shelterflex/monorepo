@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   Heart,
   Receipt,
+  FileText,
 } from "lucide-react";
 import { PropertyCard } from "@/components/property-card";
 import useAuthStore from "@/store/useAuthStore";
@@ -85,7 +86,7 @@ export default function TenantDashboard() {
       completedSteps: string[];
       currentStep: string;
       submitted: boolean;
-    }>("/api/onboarding/status")
+    }>("/api/v1/onboarding/status")
       .then(setOnboardingStatus)
       .catch(() => {});
   }, []);

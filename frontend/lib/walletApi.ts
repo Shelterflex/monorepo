@@ -43,6 +43,10 @@ export interface CurrencyBalance {
 
 export interface MultiCurrencyBalanceResponse {
   balances: CurrencyBalance[];
+  /** True when a balance is missing because the chain could not be read. */
+  partial?: boolean;
+  /** Currencies missing from `balances`, and why. */
+  unavailable?: Array<{ currency: Currency; reason: "CHAIN_UNAVAILABLE" | "NO_WALLET" }>;
 }
 
 export interface ConversionQuoteRequest {

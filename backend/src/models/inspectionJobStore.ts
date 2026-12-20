@@ -62,9 +62,9 @@ export class InMemoryInspectionJobStore implements IInspectionJobStore {
   }
 
   async claimJob(jobId: string, inspectorId: string): Promise<InspectionJob> {
+    // Check and update with no await in between, so two claims cannot both win (#2291).
     const job = this.jobs.get(jobId)
-    if (!job) throw new Error('Job not found')
-    if (job.status !== 'available') throw new Error('Job is not available')
+    if (!job || job.status !== 'available') throw new Error('Job not found or already claimed')
 
     job.inspectorId = inspectorId
     job.status = 'claimed'

@@ -18,7 +18,13 @@ export function CurrencyToggle() {
         <button
           key={opt}
           type="button"
-          onClick={() => setDisplayCurrency(opt)}
+          onClick={async () => {
+            try {
+              await setDisplayCurrency(opt)
+            } catch {
+              // Logged by CurrencyProvider; the local choice still applies.
+            }
+          }}
           disabled={!isHydrated}
           className={`px-2.5 py-1 transition-colors disabled:cursor-not-allowed ${
             isHydrated && displayCurrency === opt

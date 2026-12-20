@@ -273,4 +273,25 @@ describe('ContactPage', () => {
       expect(screen.getByText('Failed to send message. Please try again.')).toBeInTheDocument()
     })
   })
+
+  it('keeps the entered text after a failed submit (#2300)', async () => {
+    const mockSubmit = submitSupportMessage as MockSubmitSupportMessage
+    mockSubmit.mockRejectedValue(new TypeError('Failed to fetch'))
+
+    renderWithTranslations(<ContactPage />)
+
+    await userEvent.type(screen.getByLabelText('Name'), 'John Doe')
+    await userEvent.type(screen.getByLabelText('Email'), 'john@example.com')
+    await userEvent.type(screen.getByLabelText('Subject'), 'Keep me')
+    await userEvent.type(screen.getByLabelText('Message'), 'Do not lose this text')
+    fireEvent.click(screen.getByRole('button', { name: 'Send Message' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Failed to send message. Please try again.')).toBeInTheDocument()
+    })
+    expect(screen.getByLabelText('Name')).toHaveValue('John Doe')
+    expect(screen.getByLabelText('Email')).toHaveValue('john@example.com')
+    expect(screen.getByLabelText('Subject')).toHaveValue('Keep me')
+    expect(screen.getByLabelText('Message')).toHaveValue('Do not lose this text')
+  })
 })

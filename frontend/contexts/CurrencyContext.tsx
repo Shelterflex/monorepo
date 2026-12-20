@@ -4,6 +4,8 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { useLocale } from 'next-intl'
 import usePreferencesStore from '@/store/usePreferencesStore'
 import { formatByPreference, formatDual, type DisplayCurrency } from '@/lib/currency'
+import { apiFetch } from '@/lib/api'
+import { isAuthenticated } from '@/lib/auth'
 
 interface CurrencyContextValue {
   displayCurrency: DisplayCurrency
@@ -20,16 +22,16 @@ const subscribeToPreferencesHydration = (onStoreChange: () => void) =>
 const getPreferencesHydrationSnapshot = () => usePreferencesStore.persist.hasHydrated()
 const getServerPreferencesHydrationSnapshot = () => false
 
-async function persistDisplayCurrency(currency: DisplayCurrency): Promise<void> {
-  const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-  if (!token) return
+/**
+ * Saves the display currency to the backend through the shared API client, so
+ * the request goes to the configured backend URL with its auth, CSRF and
+ * idempotency headers. Rejects when the backend rejects the save.
+ */
+export async function persistDisplayCurrency(currency: DisplayCurrency): Promise<void> {
+  if (!(await isAuthenticated())) return
 
-  await fetch('/api/user/preferences', {
+  await apiFetch('/api/user/preferences', {
     method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-    },
     body: JSON.stringify({ displayCurrency: currency }),
   })
 }
@@ -60,8 +62,11 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
       setTick((t) => t + 1)
       try {
         await persistDisplayCurrency(next)
-      } catch {
-        // Local preference still applies when offline
+      } catch (error) {
+        // The local preference still applies, but the save did not reach the
+        // account, so report it instead of treating it as saved.
+        console.error('Failed to save display currency preference', error)
+        throw error
       }
     },
     [setPreference],

@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express'
+import { Router, Request, Response, NextFunction } from 'express'
 import { authenticateToken } from '../middleware/auth.js'
 import { requireFlag } from '../middleware/requireFlag.js'
 import { getInspectionJobStore } from '../models/inspectionJobStore.js'
@@ -12,6 +12,15 @@ import { ErrorCode } from '../errors/errorCodes.js'
 const router = Router()
 const store = getInspectionJobStore()
 
+/** Inspection jobs are for inspectors only: other roles get 403 (#2291). */
+function requireInspector(req: Request, _res: Response, next: NextFunction) {
+  const role = (req as any).user?.role
+  if (role !== 'inspector') {
+    return next(new AppError(ErrorCode.FORBIDDEN, 403, 'Only inspectors can access inspection jobs'))
+  }
+  next()
+}
+
 /**
  * GET /api/v1/inspector/jobs
  * List available inspection jobs filtered by inspector's service area
@@ -23,6 +32,7 @@ router.get(
   '/inspector/jobs',
   authenticateToken,
   requireFlag('INSPECTOR_DASHBOARD_ENABLED'),
+  requireInspector,
   async (req: Request, res: Response, next) => {
     try {
       const { status = 'available', area, page = 1, limit = 20 } = req.query
@@ -70,9 +80,10 @@ router.post(
   '/inspector/jobs/:id/claim',
   authenticateToken,
   requireFlag('INSPECTOR_DASHBOARD_ENABLED'),
+  requireInspector,
   async (req: Request, res: Response, next) => {
     try {
-      const inspectorId = (req as any).user?.userId
+      const inspectorId = (req as any).user?.id
       const { id: jobId } = req.params
 
       if (!inspectorId) {
@@ -113,9 +124,10 @@ router.get(
   '/inspector/jobs/mine',
   authenticateToken,
   requireFlag('INSPECTOR_DASHBOARD_ENABLED'),
+  requireInspector,
   async (req: Request, res: Response, next) => {
     try {
-      const inspectorId = (req as any).user?.userId
+      const inspectorId = (req as any).user?.id
       if (!inspectorId) {
         throw new AppError(
           ErrorCode.UNAUTHORIZED,
@@ -147,10 +159,11 @@ router.post(
   '/inspector/jobs/:id/report',
   authenticateToken,
   requireFlag('INSPECTOR_DASHBOARD_ENABLED'),
+  requireInspector,
   async (req: Request, res: Response, next) => {
     try {
       const { id: jobId } = req.params
-      const inspectorId = (req as any).user?.userId
+      const inspectorId = (req as any).user?.id
 
       if (!inspectorId) {
         throw new AppError(
