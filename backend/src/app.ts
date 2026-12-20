@@ -201,6 +201,8 @@ import { createContractEventsRouter } from "./routes/contractEvents.js";
 import { createCircuitBreakerRouter } from "./routes/circuitBreaker.js";
 import { createSupportRouter, createAdminSupportRouter } from "./routes/support.js";
 import { createTenantRatingCardRouter } from "./routes/tenantRatingCard.js";
+import { createTenantSavedPropertiesRouter } from "./routes/tenantSavedProperties.js";
+import { createApartmentReviewsRouter } from "./routes/apartmentReviews.js";
 import { createAdminUserSessionsRouter } from "./routes/adminUserSessions.js";
 
 import { initFraudStore, PostgresFraudStore } from "./fraud/index.js";
