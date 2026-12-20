@@ -35,7 +35,7 @@ This repository is organized as **three independent projects**:
 
 Revenue is generated through:
 
-- **Interest on installments** — tiered rates based on repayment term and tenant risk profile
+- **Interest on installments** — tiered rates based on repayment term and tenant risk profile and accounts
 - **Service fees** — optional listing fees and per-transaction fees
 - **Premium features** — featured listings, tenant verification badges
 
