@@ -111,8 +111,10 @@ import {
   PostgresJobStore,
 } from "./jobs/scheduler/index.js";
 import { createInspectionJobsRouter } from "./routes/inspectionJobs.js";
+import { createAdminInspectionJobsRouter } from "./routes/adminInspectionJobs.js";
 import { createTenantDataExportRouter } from "./routes/tenantDataExport.js";
 import { createErasureRouter } from "./routes/erasure.js";
+import { createGovernanceRouter } from "./routes/governance.js";
 import { TENANT_DATA_EXPORT_JOB, generateExport } from "./services/tenantDataExportService.js";
 import { setErasureBalanceProvider } from "./services/erasureGuards.js";
 import { createAdminJobsRouter } from "./routes/adminJobs.js";
@@ -784,6 +786,7 @@ export function createApp() {
   app.use("/api/v1/deposits", createDepositsRouter(conversionService));
   app.use("/api/v1/admin/users", createAdminUserSessionsRouter());
   app.use("/api/v1", createInspectionJobsRouter());
+  app.use("/api/v1/admin/inspector/jobs", createAdminInspectionJobsRouter());
   app.use("/api/v1/tenant/data-export", createTenantDataExportRouter());
   app.use("/api/v1/tenant/erasure", createErasureRouter());
 
