@@ -1,8 +1,10 @@
-import { Router, Response } from 'express'
+import { Router, Response, Request } from 'express'
 import multer from 'multer'
 import { authenticateToken, AuthenticatedRequest } from '../middleware/auth.js'
 import { propertyPhotoStore } from '../models/propertyPhotoStore.js'
 import { landlordPropertyStore } from '../models/landlordPropertyStore.js'
+import { listingStore } from '../models/listingStore.js'
+import { ListingStatus } from '../models/listing.js'
 import { validate } from '../middleware/validate.js'
 import {
   createPhotoSchema,
@@ -350,6 +352,27 @@ async function getImageDimensions(buffer: Buffer): Promise<{ width: number; heig
   // For now, return default dimensions
   return { width: 1920, height: 1080 }
 }
+
+/**
+ * GET /api/properties/:id
+ * Get a public property detail by ID (unauthenticated access to approved listings)
+ */
+router.get('/properties/:id', async (req: Request, res: Response, next) => {
+  try {
+    const listing = await listingStore.getById(req.params.id)
+
+    if (!listing || listing.status !== ListingStatus.APPROVED) {
+      throw new AppError(ErrorCode.NOT_FOUND, 404, 'Property not found')
+    }
+
+    res.json({
+      success: true,
+      data: listing,
+    })
+  } catch (error) {
+    next(error)
+  }
+})
 
 export function createPropertyPhotosRouter(): Router {
   return router
