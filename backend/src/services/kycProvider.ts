@@ -120,9 +120,24 @@ function mapProviderStatus(providerStatus: string): KycStatus {
 }
 
 export function createKycProvider(): KycProvider {
-  const providerType = process.env.KYC_PROVIDER_TYPE || 'stub'
+  const raw = process.env.KYC_PROVIDER_TYPE
+  const providerType = (raw === undefined || raw.trim() === '' ? 'stub' : raw.trim().toLowerCase())
+
   if (providerType === 'real') {
     return new RealKycProvider()
   }
-  return new StubKycProvider()
+
+  if (providerType === 'stub') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'KYC_PROVIDER_TYPE resolves to the stub provider, which auto-approves every submission. ' +
+        'Set KYC_PROVIDER_TYPE=real with KYC_PROVIDER_API_KEY and KYC_PROVIDER_BASE_URL before running in production.',
+      )
+    }
+    return new StubKycProvider()
+  }
+
+  throw new Error(
+    `Unknown KYC_PROVIDER_TYPE "${raw}"; expected 'stub' or 'real'`,
+  )
 }
