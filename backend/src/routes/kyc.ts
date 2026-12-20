@@ -381,7 +381,9 @@ export function createKycWebhookRouter(): Router {
   webhookRouter.post('/:provider', async (req: Request, res: Response, next: NextFunction) => {
     try {
       const { provider } = req.params
-      const rawBody = JSON.stringify(req.body)
+      const rawBody = typeof (req as any).rawBody === 'string'
+        ? (req as any).rawBody
+        : JSON.stringify(req.body)
       const signature = (req.headers['x-signature'] || req.headers['x-webhook-signature']) as string | undefined
 
       const secret = process.env[`KYC_WEBHOOK_SECRET_${provider.toUpperCase()}`]

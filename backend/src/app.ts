@@ -683,7 +683,9 @@ export function createApp() {
           (req as import("express").Request).originalUrl ?? req.url ?? "";
         if (
           url.startsWith("/api/webhooks/payments") ||
-          url.startsWith("/api/webhooks/reversals")
+          url.startsWith("/api/webhooks/reversals") ||
+          url.startsWith("/api/webhooks/kyc") ||
+          url.startsWith("/api/v1/webhooks/kyc")
         ) {
           (req as import("express").Request).rawBody = buf.toString("utf8");
         }
@@ -736,8 +738,8 @@ export function createApp() {
     "/api/v1/wallet",
     createWalletRateLimiter(env),
     createWalletRouter(walletService),
+    walletBalanceRouter,
   );
-  app.use("/api/v1/wallet", walletBalanceRouter);
   app.use("/api/v1/wallet/ngn", createNgnWalletRouter(ngnWalletService));
   app.use("/api/v1/risk", createRiskRouter(ngnWalletService));
   app.use("/api/v1/admin/risk", createAdminRiskRouter(ngnWalletService));
@@ -784,12 +786,9 @@ export function createApp() {
   app.use("/api/v1", createInspectionJobsRouter());
   app.use("/api/v1/tenant/data-export", createTenantDataExportRouter());
   app.use("/api/v1/tenant/erasure", createErasureRouter());
-  app.use("/health", createHealthRouter(sorobanAdapter));
 
   // Global API Rate Limiting
   app.use("/api/v1", createComprehensiveRateLimiter());
-
-  app.use("/api/v1/auth", authRouter);
 
   // In test mode, also mount routes at /api/ for backward compatibility with existing tests
   if (env.NODE_ENV === "test") {
@@ -1009,8 +1008,6 @@ export function createApp() {
       conversionRateService,
     ),
   );
-  app.use("/api/v1/webhooks", createWebhooksRouter(ngnWalletService));
-  app.use("/api/v1/deposits", createDepositsRouter(conversionService));
   app.use("/api/v1", createPropertyPhotosRouter());
   app.use("/api/v1/landlord/properties", createLandlordPropertiesRouter());
   app.use(
@@ -1037,7 +1034,6 @@ export function createApp() {
   app.use("/api/v1/listings", createListingsRouter());
   app.use("/api/v1", createListingApplicationsRouter());
   app.use("/api/v1/webhooks/kyc", createKycWebhookRouter());
-  app.use("/api/webhooks/kyc", createKycWebhookRouter());
   app.use("/api/v1/onboarding", createOnboardingRouter());
   app.use("/api/v1", createTenantRatingCardRouter());
   app.use("/api/v1/support", createSupportRouter());
