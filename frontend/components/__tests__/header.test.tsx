@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Header } from "../header";
 
 const mockUsePathname = vi.fn();
+const mockUseFeatureFlag = vi.hoisted(() => vi.fn(() => false));
+
+vi.mock("@/lib/featureFlags", () => ({
+  useFeatureFlag: mockUseFeatureFlag,
+}));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => mockUsePathname(),
@@ -61,5 +66,18 @@ describe("Header", () => {
     render(<Header />);
 
     expect(screen.queryByTestId("backend-health-widget")).not.toBeInTheDocument();
+  });
+
+  it("only exposes governance navigation when the feature flag is enabled", () => {
+    const { rerender } = render(<Header />);
+    expect(screen.queryByRole("link", { name: "Governance" })).not.toBeInTheDocument();
+
+    mockUseFeatureFlag.mockReturnValue(true);
+    rerender(<Header />);
+
+    expect(screen.getByRole("link", { name: "Governance" })).toHaveAttribute(
+      "href",
+      "/governance",
+    );
   });
 });

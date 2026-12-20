@@ -13,8 +13,9 @@ import { ConnectWalletButton } from "@/components/wallet/ConnectWalletButton"
 import { LanguageSwitcher } from "@/components/language-switcher"
 import { NotificationBell } from "@/components/layout/NotificationBell"
 import useAuthStore from "@/store/useAuthStore"
+import { useFeatureFlag } from "@/lib/featureFlags"
 
-const navLinks = [
+const baseNavLinks = [
   { href: "/properties", label: "Find a Home" },
   { href: "/calculator", label: "Calculator" },
   { href: "/landlords", label: "For Landlords" },
@@ -106,8 +107,12 @@ function AccountMenu() {
 export function Header() {
   const pathname = usePathname()
   const { isAuthenticated, user } = useAuthStore()
+  const governanceEnabled = useFeatureFlag("GOVERNANCE_ENABLED")
   const [hydrated, setHydrated] = useState(false)
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false)
+  const navLinks = governanceEnabled
+    ? [...baseNavLinks, { href: "/governance", label: "Governance" }]
+    : baseNavLinks
 
   useEffect(() => {
     const timer = setTimeout(() => setHydrated(true), 0)
@@ -174,7 +179,10 @@ export function Header() {
                 key={link.href}
                 href={link.href}
                 className={`font-medium transition-colors hover:text-primary text-sm sm:text-base ${
-                  pathname === link.href ? "text-primary" : ""
+                  pathname === link.href ||
+                  (link.href === "/governance" && pathname.startsWith("/governance/"))
+                    ? "text-primary"
+                    : ""
                 }`}
               >
                 {link.label}
