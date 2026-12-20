@@ -13,6 +13,49 @@ export type FullPaymentIncentiveSettlementResult = {
   reporterId?: string
 }
 
+export type FullPaymentIncentivePreview = {
+  dealId: string
+  grossAmountNgn: number
+  platformAmountNgn: number
+  reporterAmountNgn: number
+  landlordNetAmountNgn: number
+  splitConfigVersion: string
+  reporterApplied: boolean
+  reporterId?: string
+}
+
+/**
+ * Read-only counterpart of {@link settleFullPaymentIncentive}: resolves the same
+ * deal/listing/reporter inputs and runs the same split, but writes nothing.
+ * Used by GET /api/payments/:paymentId/full-payment/preview (#2220).
+ */
+export async function previewFullPaymentIncentive(params: {
+  dealId: string
+  grossAmountNgn: number
+}): Promise<FullPaymentIncentivePreview | null> {
+  const { dealId, grossAmountNgn } = params
+
+  const deal = await dealStore.findById(dealId)
+  if (!deal) return null
+
+  const listing = deal.listingId ? await listingStore.getById(deal.listingId) : null
+  const reporterId = listing?.whistleblowerId
+  const reporterApplied = typeof reporterId === 'string' && reporterId.trim() !== ''
+
+  const split = computeFullPaymentSplit({ grossAmountNgn, reporterApplied })
+
+  return {
+    dealId,
+    grossAmountNgn,
+    platformAmountNgn: split.platformAmountNgn,
+    reporterAmountNgn: split.reporterAmountNgn,
+    landlordNetAmountNgn: split.landlordNetAmountNgn,
+    splitConfigVersion: split.config.version,
+    reporterApplied,
+    reporterId: reporterApplied ? reporterId : undefined,
+  }
+}
+
 export async function settleFullPaymentIncentive(params: {
   dealId: string
   grossAmountNgn: number
