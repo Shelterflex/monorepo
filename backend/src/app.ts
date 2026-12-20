@@ -73,6 +73,7 @@ import {
 } from "./indexer/receipt-repository.js";
 import { ReceiptIndexer } from "./indexer/worker.js";
 import { createReceiptsRouter } from "./routes/receiptsRoute.js";
+import { createTransactionsRouter } from "./routes/transactions.js";
 import { getPool, getPoolMetricsForOtel } from "./db.js";
 import { StakingService } from "./services/stakingService.js";
 import { StakingFinalizer } from "./jobs/stakingFinalizer.js";
@@ -732,6 +733,7 @@ export function createApp() {
   app.use("/soroban", createSorobanContractsRouter());
   app.use("/api/v1", createBalanceRouter(sorobanAdapter));
   app.use("/api/v1", createReceiptsRouter(receiptRepo));
+  app.use("/api/v1", createTransactionsRouter());
   app.use(
     "/api/v1/wallet",
     createWalletRateLimiter(env),
@@ -798,6 +800,7 @@ export function createApp() {
     app.use("/api/user", createUserPreferencesRouter());
     app.use("/api", createBalanceRouter(sorobanAdapter));
     app.use("/api", createReceiptsRouter(receiptRepo));
+    app.use("/api", createTransactionsRouter());
     app.use(
       "/api/wallet",
       createWalletRateLimiter(env),
@@ -848,6 +851,7 @@ export function createApp() {
     app.use("/api/auth", authRouter);
     app.use("/api", createBalanceRouter(sorobanAdapter));
     app.use("/api", createReceiptsRouter(receiptRepo));
+    app.use("/api", createTransactionsRouter());
     app.use("/api/wallet", createWalletRouter(walletService));
     app.use("/api/wallet/ngn", createNgnWalletRouter(ngnWalletService));
     app.use("/api/risk", createRiskRouter(ngnWalletService));

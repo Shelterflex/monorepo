@@ -1,7 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express'
 import { validate } from '../middleware/validate.js'
 import { durableApiIdempotency } from '../middleware/durableApiIdempotency.js'
-import { authenticateToken } from '../middleware/auth.js'
+import { authenticateToken, type AuthenticatedRequest } from '../middleware/auth.js'
 import { requirePermission } from '../middleware/rbac.js'
 import { confirmPaymentSchema } from '../schemas/payment.js'
 import { outboxStore, OutboxSender } from '../outbox/index.js'
@@ -11,7 +11,7 @@ import { auditWalletSigningUsed, auditAdminWalletAction } from '../utils/auditLo
 import { AppError } from '../errors/AppError.js'
 import { ErrorCode } from '../errors/errorCodes.js'
 import { TxType } from '../outbox/types.js'
-import { settleFullPaymentIncentive } from '../services/fullPaymentIncentiveSettlement.js'
+import { settleFullPaymentIncentive, previewFullPaymentIncentive } from '../services/fullPaymentIncentiveSettlement.js'
 import { enqueueDelivery } from '../services/webhookDeliveryService.js'
 import { WebhookEventType } from '../models/webhookSubscription.js'
 import { dealStore } from '../models/dealStore.js'
@@ -27,6 +27,58 @@ function parseUsdcAmount(amountUsdc: string): bigint {
 export function createPaymentsRouter(adapter: SorobanAdapter) {
   const router = Router()
   const sender = new OutboxSender(adapter)
+
+  /**
+   * GET /api/payments/:paymentId/full-payment/preview
+   *
+   * Read-only preview of the full-payment payout split for the FullPaymentModal
+   * (#2220). `paymentId` is the deal being paid off in full; only the tenant
+   * that owns the deal may preview it. No ledger writes happen here — the split
+   * is computed with the same service the confirm path settles with.
+   */
+  router.get(
+    '/:paymentId/full-payment/preview',
+    authenticateToken,
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const userId = req.user?.id
+        if (!userId) {
+          throw new AppError(ErrorCode.UNAUTHORIZED, 401, 'User not authenticated')
+        }
+
+        const { paymentId } = req.params
+        const deal = await dealStore.findById(paymentId)
+        if (!deal) {
+          throw new AppError(ErrorCode.NOT_FOUND, 404, `Deal '${paymentId}' not found`)
+        }
+        if (deal.tenantId !== userId) {
+          throw new AppError(ErrorCode.FORBIDDEN, 403, 'Only the deal tenant can preview a full payment')
+        }
+
+        const preview = await previewFullPaymentIncentive({
+          dealId: paymentId,
+          grossAmountNgn: deal.financedAmountNgn,
+        })
+        if (!preview) {
+          throw new AppError(ErrorCode.NOT_FOUND, 404, `Deal '${paymentId}' not found`)
+        }
+
+        res.json({
+          paymentId,
+          breakdown: {
+            totalAmount: preview.grossAmountNgn,
+            platformShare: preview.platformAmountNgn,
+            reporterShare: preview.reporterApplied ? preview.reporterAmountNgn : null,
+            landlordAmount: preview.landlordNetAmountNgn,
+            currency: 'NGN',
+          },
+          expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
 
   /**
    * POST /api/payments/confirm
