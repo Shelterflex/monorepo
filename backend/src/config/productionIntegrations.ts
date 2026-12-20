@@ -81,7 +81,12 @@ export const INTEGRATION_CHECKS: readonly IntegrationCheck[] = [
   {
     name: 'creditBureau',
     envVar: 'CREDIT_BUREAU_PROVIDER',
-    isStub: stubWhenSelected('CREDIT_BUREAU_PROVIDER', 'mock', 'mock'),
+    // 'crc' and 'first_central' are recognised but unimplemented: CreditBureauFactory
+    // resolves them to the mock outside production and refuses them inside it.
+    isStub: (env) =>
+      ['mock', 'crc', 'first_central'].includes(
+        selectorValue(env, 'CREDIT_BUREAU_PROVIDER', 'mock'),
+      ),
   },
   {
     name: 'aiScoring',
