@@ -59,18 +59,14 @@ export function usePolling<T>(
     async () => undefined,
   )
 
-  // Keep the latest inputs available to scheduled polls without restarting
-  // the polling cycle whenever a caller passes a new object/function identity.
+  // Keep the latest config available to scheduled polls. This effect only
+  // updates a ref, so it never restarts the cycle; `enabled` is the one setting
+  // that starts or stops polling (see the effect below). Depending on `config`
+  // as a whole means a caller passing an inline object re-syncs the ref but
+  // cannot trigger a restart loop.
   useEffect(() => {
     configRef.current = { ...DEFAULT_CONFIG, ...config }
-  }, [
-    config.initialInterval,
-    config.maxInterval,
-    config.backoffMultiplier,
-    config.maxRetries,
-    config.stopOnStatuses,
-    config.enabled,
-  ])
+  }, [config])
 
   useEffect(() => {
     pollFnRef.current = pollFn

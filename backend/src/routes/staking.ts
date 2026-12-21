@@ -22,6 +22,9 @@ import { WalletService } from '../services/walletService.js'
 import { NgnWalletService } from '../services/ngnWalletService.js'
 import { stakingQuoteSchema, type StakingQuoteRequest } from '../schemas/stakingQuote.js'
 import { quoteStore } from '../models/quoteStore.js'
+import type { PaymentRail } from '../models/quote.js'
+import { ngnStakingQuoteSchema, type NgnStakingQuoteRequest } from '../schemas/ngnStakingQuote.js'
+import { toNgnStakingQuote } from '../services/ngnStakingQuote.js'
 import { StakingService } from '../services/stakingService.js'
 import { ReceiptRepository } from '../indexer/receipt-repository.js'
 
@@ -45,6 +48,9 @@ function formatAmount6(amountMicro: bigint): string {
   const frac = (abs % 1_000_000n).toString().padStart(6, '0')
   return `${negative ? '-' : ''}${whole.toString()}.${frac}`
 }
+
+/** The frontend's `initiateDeposit` defaults to paystack, so NGN staking quotes are issued for that rail. */
+const NGN_STAKING_PAYMENT_RAIL: PaymentRail = 'paystack'
 
 export function createStakingRouter(
   adapter: SorobanAdapter,
@@ -96,6 +102,53 @@ export function createStakingRouter(
           feesNgn: quote.feesNgn,
           expiresAt: quote.expiresAt.toISOString(),
           disclaimer: 'Final USDC may differ slightly due to FX movements',
+        })
+      } catch (error) {
+        next(error)
+      }
+    },
+  )
+
+  // NGN staking quote for the frontend flow (frontend/lib/ngnStakingApi.ts).
+  // Priced from ConversionRateService and persisted in quoteStore, so the
+  // quoteId can be redeemed through /deposit/initiate until it expires.
+  // Mounted under /api/staking, so STAKING_ENABLED gates it like the other routes.
+  router.post(
+    '/ngn/quote',
+    authenticateToken,
+    validate(ngnStakingQuoteSchema),
+    async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+      try {
+        const userId = req.user?.id
+        if (!userId) {
+          throw new AppError(ErrorCode.UNAUTHORIZED, 401, 'Authentication required')
+        }
+        if (!conversionRateService) {
+          throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503, 'Conversion rate service is unavailable')
+        }
+        const { ngnAmount } = req.body as NgnStakingQuoteRequest
+        if (ngnAmount > env.QUOTE_MAX_AMOUNT_NGN) {
+          throw new AppError(ErrorCode.VALIDATION_ERROR, 400, 'Quote amount exceeds maximum')
+        }
+        const rate = await conversionRateService.getRate()
+        if (rate.isStale) {
+          throw new AppError(ErrorCode.SERVICE_UNAVAILABLE, 503, 'Conversion rate is stale, try again shortly')
+        }
+        const expiryMs = process.env.QUOTE_EXPIRY_MS !== undefined
+          ? Number(process.env.QUOTE_EXPIRY_MS)
+          : env.QUOTE_EXPIRY_MS
+        const record = await quoteStore.create({
+          userId,
+          amountNgn: ngnAmount,
+          paymentRail: NGN_STAKING_PAYMENT_RAIL,
+          fxRateNgnPerUsdc: rate.rate,
+          feePercent: env.QUOTE_FEE_PERCENT,
+          slippagePercent: env.QUOTE_SLIPPAGE_PERCENT,
+          expiryMs,
+        })
+        res.status(201).json({
+          success: true,
+          quote: toNgnStakingQuote(record, env.QUOTE_SLIPPAGE_PERCENT),
         })
       } catch (error) {
         next(error)
