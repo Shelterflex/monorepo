@@ -574,4 +574,74 @@ describe('usePolling', () => {
 
     expect(mockPollFn).toHaveBeenCalledTimes(1)
   })
+
+  it('should apply a changed interval to the next scheduled poll without restarting', async () => {
+    const mockPollFn = vi.fn().mockResolvedValue({
+      data: { value: 'x' },
+      status: 'pending',
+    })
+
+    const { rerender } = renderHook(
+      ({ config }: { config: PollingConfig }) => usePolling(mockPollFn, config),
+      { initialProps: { config: { enabled: true, initialInterval: 1000 } } },
+    )
+
+    await waitFor(() => {
+      expect(mockPollFn).toHaveBeenCalledTimes(1)
+    })
+
+    // A new inline config object must not start a second cycle.
+    rerender({ config: { enabled: true, initialInterval: 5000 } })
+    expect(mockPollFn).toHaveBeenCalledTimes(1)
+
+    // The poll already scheduled at 1000ms fires on time.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(mockPollFn).toHaveBeenCalledTimes(2)
+
+    // The next interval is read from the updated config (5000ms, not 1000ms).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4999)
+    })
+    expect(mockPollFn).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(mockPollFn).toHaveBeenCalledTimes(3)
+  })
+
+  it('should stop on a terminal status that was added to stopOnStatuses after mount', async () => {
+    const mockPollFn = vi
+      .fn()
+      .mockResolvedValueOnce({ data: { value: 1 }, status: 'pending' })
+      .mockResolvedValue({ data: { value: 2 }, status: 'done' })
+
+    const { result, rerender } = renderHook(
+      ({ config }: { config: PollingConfig }) => usePolling(mockPollFn, config),
+      { initialProps: { config: { enabled: true, initialInterval: 1000, stopOnStatuses: ['confirmed'] } } },
+    )
+
+    await waitFor(() => {
+      expect(mockPollFn).toHaveBeenCalledTimes(1)
+    })
+
+    rerender({ config: { enabled: true, initialInterval: 1000, stopOnStatuses: ['confirmed', 'done'] } })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+
+    await waitFor(() => {
+      expect(result.current.isPolling).toBe(false)
+      expect(result.current.data).toEqual({ value: 2 })
+    })
+
+    // Stopped on the updated terminal status: no further polls.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10000)
+    })
+    expect(mockPollFn).toHaveBeenCalledTimes(2)
+  })
 })
