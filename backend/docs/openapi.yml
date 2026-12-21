@@ -3998,6 +3998,126 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Error"
+  /api/staking/ngn/quote:
+    post:
+      summary: Get an NGN staking quote
+      description:
+        Prices an NGN amount for staking in USDC at the current conversion rate.
+        The quote is persisted and can be redeemed through /api/staking/deposit/initiate
+        until it expires. Returns 503 when the conversion rate is unavailable or stale.
+      operationId: getNgnStakingQuote
+      tags:
+        - Staking
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - ngnAmount
+              properties:
+                ngnAmount:
+                  type: number
+                  description: Positive amount in Nigerian Naira to stake
+                  example: 100000
+      responses:
+        "201":
+          description: Quote created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - success
+                  - quote
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  quote:
+                    type: object
+                    required:
+                      - id
+                      - ngnAmount
+                      - usdcAmount
+                      - fxRate
+                      - fees
+                      - expiresAt
+                      - createdAt
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                        description: Quote identifier, used as quoteId for deposit initiation
+                        example: 550e8400-e29b-41d4-a716-446655440000
+                      ngnAmount:
+                        type: number
+                        description: Original NGN amount
+                        example: 100000
+                      usdcAmount:
+                        type: number
+                        description: Estimated USDC after fees and the FX slippage margin
+                        example: 61.26
+                      fxRate:
+                        type: number
+                        description: Conversion rate used (NGN per 1 USDC)
+                        example: 1600
+                      fees:
+                        type: object
+                        required:
+                          - conversionFee
+                          - platformFee
+                          - total
+                        properties:
+                          conversionFee:
+                            type: number
+                            description: NGN lost to the FX slippage margin
+                            example: 490
+                          platformFee:
+                            type: number
+                            description: Platform fee in NGN
+                            example: 1500
+                          total:
+                            type: number
+                            description: conversionFee plus platformFee, in NGN
+                            example: 1990
+                      expiresAt:
+                        type: string
+                        format: date-time
+                        example: "2026-01-15T10:05:00Z"
+                      createdAt:
+                        type: string
+                        format: date-time
+                        example: "2026-01-15T10:00:00Z"
+        "400":
+          description: Validation error (invalid amount or amount above the maximum)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: STAKING_ENABLED is off
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Conversion rate unavailable or stale
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        default:
+          $ref: "#/components/responses/Error"
   /api/staking/deposit/initiate:
     post:
       summary: Initiate NGN deposit for staking
