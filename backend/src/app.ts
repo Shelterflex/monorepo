@@ -163,6 +163,7 @@ import { createTenantApplicationsRouter } from "./routes/tenantApplications.js";
 import { createTenantPaymentsRouter } from "./routes/tenantPayments.js";
 import { createTenantLeaseRouter } from "./routes/tenantLease.js";
 import { createLandlordPayoutScheduleRouter } from "./routes/landlordPayoutSchedule.js";
+import { createLandlordAnalyticsRouter } from "./routes/landlordAnalytics.js";
 import { createNotificationsRouter } from "./routes/notifications.js";
 import { createSettlementAdminRouter } from "./routes/settlementAdmin.js";
 import { createDisputeAdminRouter } from "./routes/disputeAdmin.js";
@@ -1040,6 +1041,7 @@ export function createApp() {
   app.use("/api/v1/tenant/applications", createTenantApplicationsRouter());
   app.use("/api/v1", createTenantLeaseRouter());
   app.use("/api/v1/landlord/payout-schedule", createLandlordPayoutScheduleRouter());
+  app.use("/api/v1/landlord/analytics", createLandlordAnalyticsRouter());
   app.use(
     "/api/v1/whistleblower/applications",
     createWhistleblowerApplicationsRouter(),

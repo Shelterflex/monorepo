@@ -4596,6 +4596,114 @@ paths:
                 $ref: "#/components/schemas/Error"
         default:
           $ref: "#/components/responses/Error"
+  /api/v1/landlord/analytics:
+    get:
+      summary: Get landlord analytics
+      description: Returns occupancy, revenue, payment, and vacancy metrics for the authenticated landlord's properties over an inclusive date range of up to 24 calendar months (defaulting to the last 12 months). A propertyId not owned by the caller returns 404.
+      operationId: getLandlordAnalytics
+      tags:
+        - Landlord
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: startDate
+          in: query
+          required: false
+          description: Inclusive UTC start date in YYYY-MM-DD format; defaults to the start of the 12-month window.
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          required: false
+          description: Inclusive UTC end date in YYYY-MM-DD format; defaults to today.
+          schema:
+            type: string
+            format: date
+        - name: propertyId
+          in: query
+          required: false
+          description: Restrict the metrics to one of the authenticated landlord's properties.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Landlord analytics
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - occupancyTrend
+                  - revenueBreakdown
+                  - paymentTrends
+                  - vacancyMetrics
+                properties:
+                  occupancyTrend:
+                    type: array
+                    items:
+                      type: object
+                      required: [date, rate]
+                      properties:
+                        date:
+                          type: string
+                          description: Month in YYYY-MM format.
+                        rate:
+                          type: integer
+                          minimum: 0
+                          maximum: 100
+                  revenueBreakdown:
+                    type: array
+                    items:
+                      type: object
+                      required: [month, expected, collected]
+                      properties:
+                        month:
+                          type: string
+                          description: Month in YYYY-MM format.
+                        expected:
+                          type: number
+                          description: Expected rent amount in NGN.
+                        collected:
+                          type: number
+                          description: Collected rent amount in NGN.
+                  paymentTrends:
+                    type: array
+                    items:
+                      type: object
+                      required: [date, onTime, late, missed]
+                      properties:
+                        date:
+                          type: string
+                          format: date
+                        onTime:
+                          type: integer
+                        late:
+                          type: integer
+                        missed:
+                          type: integer
+                  vacancyMetrics:
+                    type: object
+                    required: [averageTimeToFill, currentVacancyCount]
+                    properties:
+                      averageTimeToFill:
+                        type: integer
+                        minimum: 0
+                        description: Average days between a property becoming available and being let.
+                      currentVacancyCount:
+                        type: integer
+                        minimum: 0
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
   /api/v1/landlord/dashboard/stats:
     get:
       summary: Landlord dashboard statistics
