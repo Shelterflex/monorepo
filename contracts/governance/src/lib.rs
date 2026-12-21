@@ -15,6 +15,9 @@ const INSTANCE_TTL_THRESHOLD: u32 = 259_200;
 const PROPOSAL_TTL_EXTEND: u32 = 518_400;
 const PROPOSAL_TTL_THRESHOLD: u32 = 259_200;
 
+/// Quorum is expressed in basis points: 10_000 = 100% of the snapshotted stake.
+const BPS_DENOMINATOR: i128 = 10_000;
+
 // ── Error type ────────────────────────────────────────────────────────────────
 
 #[contracterror]
@@ -37,6 +40,14 @@ pub enum GovernanceError {
     InvalidAmount = 7,
     /// Unstake would leave less than zero staked.
     InsufficientBalance = 8,
+    /// An init parameter is out of range (quorum above 10_000 basis points).
+    InvalidParameter = 9,
+    /// Arithmetic overflowed while evaluating quorum.
+    ArithmeticOverflow = 10,
+    /// Finalization was requested before the voting window closed.
+    VotingStillOpen = 11,
+    /// The proposal is not in a status that allows this transition.
+    InvalidProposalState = 12,
 }
 
 // ── Storage key types ─────────────────────────────────────────────────────────
@@ -58,6 +69,10 @@ pub enum DataKey {
     Proposal(u32),
     /// Vote weight cast by an address on a proposal (0 = not yet voted).
     Vote(u32, Address),
+    /// Quorum in basis points of the snapshotted total stake, set at init.
+    QuorumBps,
+    /// Sum of all staked balances, maintained by stake and unstake.
+    TotalStaked,
 }
 
 // ── On-chain data types ───────────────────────────────────────────────────────
@@ -77,6 +92,23 @@ pub struct Proposal {
     pub votes_for: i128,
     /// Accumulated no-votes (sum of stake weights).
     pub votes_against: i128,
+    /// Lifecycle status. Starts `Active`; set to `Passed` or `Rejected` by
+    /// `finalize_proposal`, then `Executed` by `execute_proposal`, or to
+    /// `Cancelled` by `cancel_proposal` while still `Active`.
+    pub status: ProposalStatus,
+    /// Total staked balance captured at creation. Quorum is measured against
+    /// this value, so later stakes cannot move the goalposts.
+    pub snapshotted_total_staked: i128,
+}
+
+#[contracttype]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum ProposalStatus {
+    Active,
+    Passed,
+    Rejected,
+    Executed,
+    Cancelled,
 }
 
 // ── Contract ──────────────────────────────────────────────────────────────────
@@ -93,17 +125,25 @@ impl Governance {
     /// * `min_proposer_stake` – minimum stake (in token base units) an address
     ///   must hold to open a proposal.
     /// * `voting_period` – number of ledgers the voting window stays open.
+    /// * `quorum_bps` – minimum participation, as basis points of the total
+    ///   stake snapshotted at proposal creation (0..=10_000).
     pub fn init(
         env: Env,
         admin: Address,
         min_proposer_stake: i128,
         voting_period: u32,
+        quorum_bps: u32,
     ) -> Result<(), GovernanceError> {
         if env.storage().instance().has(&DataKey::Admin) {
             return Err(GovernanceError::AlreadyInitialized);
         }
+        if i128::from(quorum_bps) > BPS_DENOMINATOR {
+            return Err(GovernanceError::InvalidParameter);
+        }
 
         env.storage().instance().set(&DataKey::Admin, &admin);
+        env.storage().instance().set(&DataKey::QuorumBps, &quorum_bps);
+        env.storage().instance().set(&DataKey::TotalStaked, &0i128);
         env.storage()
             .instance()
             .set(&DataKey::MinProposerStake, &min_proposer_stake);
@@ -146,6 +186,7 @@ impl Governance {
             .unwrap_or(0);
 
         let new_balance = current + amount;
+        Self::adjust_total_staked(&env, amount);
         env.storage()
             .persistent()
             .set(&DataKey::Stake(staker.clone()), &new_balance);
@@ -187,6 +228,7 @@ impl Governance {
         }
 
         let new_balance = current - amount;
+        Self::adjust_total_staked(&env, -amount);
         if new_balance == 0 {
             env.storage()
                 .persistent()
@@ -268,6 +310,8 @@ impl Governance {
             .get(&DataKey::NextProposalId)
             .unwrap_or(0);
 
+        let snapshotted_total_staked: i128 = Self::total_staked(&env);
+
         let proposal = Proposal {
             proposer: proposer.clone(),
             title: title.clone(),
@@ -275,6 +319,8 @@ impl Governance {
             end_ledger,
             votes_for: 0,
             votes_against: 0,
+            status: ProposalStatus::Active,
+            snapshotted_total_staked,
         };
 
         env.storage()
@@ -324,6 +370,11 @@ impl Governance {
             .persistent()
             .get(&DataKey::Proposal(proposal_id))
             .ok_or(GovernanceError::ProposalNotFound)?;
+
+        // Cancelled, passed or rejected proposals accept no further votes.
+        if proposal.status != ProposalStatus::Active {
+            return Err(GovernanceError::InvalidProposalState);
+        }
 
         let current_ledger = env.ledger().sequence();
 
@@ -380,6 +431,129 @@ impl Governance {
         Ok(())
     }
 
+    // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+    /// Close a proposal whose voting window has ended and record its outcome.
+    ///
+    /// Permissionless, and allowed once `ledger >= end_ledger`. The proposal
+    /// passes only if both rules hold:
+    /// * **Quorum** – votes cast (for + against) are at least `quorum_bps` of
+    ///   the `snapshotted_total_staked`. The boundary counts as met.
+    /// * **Majority** – `votes_for` is strictly greater than `votes_against`,
+    ///   so a tie is rejected.
+    pub fn finalize_proposal(env: Env, proposal_id: u32) -> Result<(), GovernanceError> {
+        let mut proposal = Self::load_proposal(&env, proposal_id)?;
+
+        if proposal.status != ProposalStatus::Active {
+            return Err(GovernanceError::InvalidProposalState);
+        }
+        if env.ledger().sequence() < proposal.end_ledger {
+            return Err(GovernanceError::VotingStillOpen);
+        }
+
+        let quorum_bps: u32 = env
+            .storage()
+            .instance()
+            .get(&DataKey::QuorumBps)
+            .unwrap_or(0);
+        let participation = proposal
+            .votes_for
+            .checked_add(proposal.votes_against)
+            .ok_or(GovernanceError::ArithmeticOverflow)?;
+        let quorum_met = Self::quorum_met(
+            participation,
+            proposal.snapshotted_total_staked,
+            quorum_bps,
+        )?;
+        let majority = proposal.votes_for > proposal.votes_against;
+        let passed = quorum_met && majority;
+
+        proposal.status = if passed {
+            ProposalStatus::Passed
+        } else {
+            ProposalStatus::Rejected
+        };
+        Self::store_proposal(&env, proposal_id, &proposal);
+
+        Self::bump_instance(&env);
+
+        env.events().publish(
+            (
+                Symbol::new(&env, "governance"),
+                Symbol::new(&env, "finalized"),
+            ),
+            (proposal_id, passed),
+        );
+
+        Ok(())
+    }
+
+    /// Mark a passed proposal as executed. Permissionless and one-shot.
+    ///
+    /// The contract records the transition and emits `executed`. Acting on the
+    /// proposal is left to whatever consumes that event.
+    pub fn execute_proposal(env: Env, proposal_id: u32) -> Result<(), GovernanceError> {
+        let mut proposal = Self::load_proposal(&env, proposal_id)?;
+
+        if proposal.status != ProposalStatus::Passed {
+            return Err(GovernanceError::InvalidProposalState);
+        }
+
+        proposal.status = ProposalStatus::Executed;
+        Self::store_proposal(&env, proposal_id, &proposal);
+
+        Self::bump_instance(&env);
+
+        env.events().publish(
+            (
+                Symbol::new(&env, "governance"),
+                Symbol::new(&env, "executed"),
+            ),
+            proposal_id,
+        );
+
+        Ok(())
+    }
+
+    /// Cancel an `Active` proposal. Only the proposer or the admin may cancel.
+    pub fn cancel_proposal(
+        env: Env,
+        caller: Address,
+        proposal_id: u32,
+    ) -> Result<(), GovernanceError> {
+        caller.require_auth();
+
+        let mut proposal = Self::load_proposal(&env, proposal_id)?;
+
+        if proposal.status != ProposalStatus::Active {
+            return Err(GovernanceError::InvalidProposalState);
+        }
+
+        let admin: Address = env
+            .storage()
+            .instance()
+            .get(&DataKey::Admin)
+            .ok_or(GovernanceError::NotAuthorized)?;
+        if caller != proposal.proposer && caller != admin {
+            return Err(GovernanceError::NotAuthorized);
+        }
+
+        proposal.status = ProposalStatus::Cancelled;
+        Self::store_proposal(&env, proposal_id, &proposal);
+
+        Self::bump_instance(&env);
+
+        env.events().publish(
+            (
+                Symbol::new(&env, "governance"),
+                Symbol::new(&env, "cancelled"),
+            ),
+            proposal_id,
+        );
+
+        Ok(())
+    }
+
     /// Return the proposal record for `proposal_id`.
     pub fn get_proposal(env: Env, proposal_id: u32) -> Result<Proposal, GovernanceError> {
         Self::bump_instance(&env);
@@ -390,6 +564,52 @@ impl Governance {
     }
 
     // ── Internal helpers ──────────────────────────────────────────────────────
+
+    fn load_proposal(env: &Env, proposal_id: u32) -> Result<Proposal, GovernanceError> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::Proposal(proposal_id))
+            .ok_or(GovernanceError::ProposalNotFound)
+    }
+
+    fn store_proposal(env: &Env, proposal_id: u32, proposal: &Proposal) {
+        env.storage()
+            .persistent()
+            .set(&DataKey::Proposal(proposal_id), proposal);
+        env.storage().persistent().extend_ttl(
+            &DataKey::Proposal(proposal_id),
+            PROPOSAL_TTL_THRESHOLD,
+            PROPOSAL_TTL_EXTEND,
+        );
+    }
+
+    fn total_staked(env: &Env) -> i128 {
+        env.storage()
+            .instance()
+            .get(&DataKey::TotalStaked)
+            .unwrap_or(0)
+    }
+
+    fn adjust_total_staked(env: &Env, delta: i128) {
+        let total = Self::total_staked(env) + delta;
+        env.storage().instance().set(&DataKey::TotalStaked, &total);
+    }
+
+    /// True when `participation / total_staked >= quorum_bps / 10_000`.
+    /// Both sides are cross-multiplied so no division or rounding is involved.
+    fn quorum_met(
+        participation: i128,
+        total_staked: i128,
+        quorum_bps: u32,
+    ) -> Result<bool, GovernanceError> {
+        let lhs = participation
+            .checked_mul(BPS_DENOMINATOR)
+            .ok_or(GovernanceError::ArithmeticOverflow)?;
+        let rhs = total_staked
+            .checked_mul(i128::from(quorum_bps))
+            .ok_or(GovernanceError::ArithmeticOverflow)?;
+        Ok(lhs >= rhs)
+    }
 
     fn bump_instance(env: &Env) {
         env.storage()
@@ -402,7 +622,7 @@ impl Governance {
 
 #[cfg(test)]
 mod tests {
-    use super::{Governance, GovernanceError, GovernanceClient};
+    use super::{Governance, GovernanceClient, GovernanceError, ProposalStatus};
     use soroban_sdk::{
         testutils::{Address as _, Ledger, LedgerInfo},
         Address, Env, String,
@@ -412,12 +632,14 @@ mod tests {
     const VOTING_PERIOD: u32 = 1_000;
     // Minimum stake used by most tests.
     const MIN_STAKE: i128 = 100;
+    // 20% of the snapshotted total stake must take part for a proposal to pass.
+    const QUORUM_BPS: u32 = 2_000;
 
     fn setup(env: &Env) -> (Address, GovernanceClient<'_>) {
         let contract_id = env.register(Governance, ());
         let client = GovernanceClient::new(env, &contract_id);
         let admin = Address::generate(env);
-        client.init(&admin, &MIN_STAKE, &VOTING_PERIOD);
+        client.init(&admin, &MIN_STAKE, &VOTING_PERIOD, &QUORUM_BPS);
         (admin, client)
     }
 
@@ -442,7 +664,7 @@ mod tests {
         let env = Env::default();
         let (admin, client) = setup(&env);
 
-        let result = client.try_init(&admin, &MIN_STAKE, &VOTING_PERIOD);
+        let result = client.try_init(&admin, &MIN_STAKE, &VOTING_PERIOD, &QUORUM_BPS);
         assert_eq!(
             result.unwrap_err().unwrap(),
             GovernanceError::AlreadyInitialized
@@ -653,7 +875,7 @@ mod tests {
             max_entry_ttl: 6_312_000,
         });
 
-        client.init(&admin, &MIN_STAKE, &VOTING_PERIOD);
+        client.init(&admin, &MIN_STAKE, &VOTING_PERIOD, &QUORUM_BPS);
 
         let proposer = Address::generate(&env);
         client.stake(&proposer, &MIN_STAKE);
@@ -740,5 +962,294 @@ mod tests {
         let proposal = client.get_proposal(&id);
         assert_eq!(proposal.votes_for, 400);
         assert_eq!(proposal.votes_against, 600);
+    }
+
+    // ── Lifecycle helpers ─────────────────────────────────────────────────────
+
+    /// Open a proposal from a freshly staked proposer. With only the proposer
+    /// staked, the snapshot is `MIN_STAKE`, so quorum needs `QUORUM_BPS` of it.
+    fn new_proposal(env: &Env, client: &GovernanceClient<'_>) -> (Address, u32) {
+        let proposer = Address::generate(env);
+        client.stake(&proposer, &MIN_STAKE);
+        let title = String::from_str(env, "P");
+        let id = client.create_proposal(&proposer, &title);
+        (proposer, id)
+    }
+
+    /// Stake `weight` for a fresh voter and cast a vote with it.
+    fn cast(env: &Env, client: &GovernanceClient<'_>, id: u32, weight: i128, support: bool) {
+        let voter = Address::generate(env);
+        client.stake(&voter, &weight);
+        client.vote(&voter, &id, &support);
+    }
+
+    fn status_of(client: &GovernanceClient<'_>, id: u32) -> ProposalStatus {
+        client.get_proposal(&id).status
+    }
+
+    // ── Finalization: quorum and majority ─────────────────────────────────────
+
+    #[test]
+    fn finalize_is_rejected_while_voting_window_is_open() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+        cast(&env, &client, id, 200, true);
+
+        let result = client.try_finalize_proposal(&id);
+        assert_eq!(
+            result.unwrap_err().unwrap(),
+            GovernanceError::VotingStillOpen
+        );
+    }
+
+    #[test]
+    fn quorum_exactly_at_boundary_passes() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+        // Snapshot is 100 and quorum is 20%, so 20 votes cast is exactly enough.
+        cast(&env, &client, id, 20, true);
+
+        advance_ledger(&env, VOTING_PERIOD);
+        client.finalize_proposal(&id);
+        assert_eq!(status_of(&client, id), ProposalStatus::Passed);
+    }
+
+    #[test]
+    fn quorum_one_below_boundary_rejects() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+        // 19 of 20 required votes: unanimous yes, but quorum is not met.
+        cast(&env, &client, id, 19, true);
+
+        advance_ledger(&env, VOTING_PERIOD);
+        client.finalize_proposal(&id);
+        assert_eq!(status_of(&client, id), ProposalStatus::Rejected);
+    }
+
+    #[test]
+    fn tie_is_rejected() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+        // Quorum is met (60 >= 20) but yes and no are equal.
+        cast(&env, &client, id, 30, true);
+        cast(&env, &client, id, 30, false);
+
+        advance_ledger(&env, VOTING_PERIOD);
+        client.finalize_proposal(&id);
+        assert_eq!(status_of(&client, id), ProposalStatus::Rejected);
+    }
+
+    #[test]
+    fn majority_by_one_vote_passes() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+        cast(&env, &client, id, 31, true);
+        cast(&env, &client, id, 30, false);
+
+        advance_ledger(&env, VOTING_PERIOD);
+        client.finalize_proposal(&id);
+        assert_eq!(status_of(&client, id), ProposalStatus::Passed);
+    }
+
+    #[test]
+    fn quorum_uses_snapshot_not_stake_added_later() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+
+        // A large stake arriving after creation must not raise the quorum bar.
+        // Against the live total (10_120) quorum would need 2_024 votes.
+        let whale = Address::generate(&env);
+        client.stake(&whale, &10_000);
+        cast(&env, &client, id, 20, true);
+
+        advance_ledger(&env, VOTING_PERIOD);
+        client.finalize_proposal(&id);
+        assert_eq!(status_of(&client, id), ProposalStatus::Passed);
+    }
+
+    #[test]
+    fn init_rejects_quorum_above_100_percent() {
+        let env = Env::default();
+        let contract_id = env.register(Governance, ());
+        let client = GovernanceClient::new(&env, &contract_id);
+        let admin = Address::generate(&env);
+
+        let result = client.try_init(&admin, &MIN_STAKE, &VOTING_PERIOD, &10_001);
+        assert_eq!(
+            result.unwrap_err().unwrap(),
+            GovernanceError::InvalidParameter
+        );
+    }
+
+    #[test]
+    fn finalize_twice_is_rejected() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+        cast(&env, &client, id, 20, true);
+
+        advance_ledger(&env, VOTING_PERIOD);
+        client.finalize_proposal(&id);
+
+        let result = client.try_finalize_proposal(&id);
+        assert_eq!(
+            result.unwrap_err().unwrap(),
+            GovernanceError::InvalidProposalState
+        );
+    }
+
+    // ── Execution ─────────────────────────────────────────────────────────────
+
+    #[test]
+    fn execute_before_finalize_is_rejected() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+        cast(&env, &client, id, 20, true);
+
+        advance_ledger(&env, VOTING_PERIOD);
+        let result = client.try_execute_proposal(&id);
+        assert_eq!(
+            result.unwrap_err().unwrap(),
+            GovernanceError::InvalidProposalState
+        );
+    }
+
+    #[test]
+    fn passed_proposal_executes_exactly_once() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+        cast(&env, &client, id, 20, true);
+
+        advance_ledger(&env, VOTING_PERIOD);
+        client.finalize_proposal(&id);
+        client.execute_proposal(&id);
+        assert_eq!(status_of(&client, id), ProposalStatus::Executed);
+
+        let result = client.try_execute_proposal(&id);
+        assert_eq!(
+            result.unwrap_err().unwrap(),
+            GovernanceError::InvalidProposalState
+        );
+    }
+
+    #[test]
+    fn rejected_proposal_cannot_execute() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+        cast(&env, &client, id, 19, true);
+
+        advance_ledger(&env, VOTING_PERIOD);
+        client.finalize_proposal(&id);
+
+        let result = client.try_execute_proposal(&id);
+        assert_eq!(
+            result.unwrap_err().unwrap(),
+            GovernanceError::InvalidProposalState
+        );
+    }
+
+    // ── Cancellation ──────────────────────────────────────────────────────────
+
+    #[test]
+    fn proposer_can_cancel_active_proposal() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (proposer, id) = new_proposal(&env, &client);
+
+        client.cancel_proposal(&proposer, &id);
+        assert_eq!(status_of(&client, id), ProposalStatus::Cancelled);
+    }
+
+    #[test]
+    fn admin_can_cancel_active_proposal() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+
+        client.cancel_proposal(&admin, &id);
+        assert_eq!(status_of(&client, id), ProposalStatus::Cancelled);
+    }
+
+    #[test]
+    fn stranger_cannot_cancel() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+
+        let stranger = Address::generate(&env);
+        let result = client.try_cancel_proposal(&stranger, &id);
+        assert_eq!(
+            result.unwrap_err().unwrap(),
+            GovernanceError::NotAuthorized
+        );
+    }
+
+    #[test]
+    fn cancel_after_finalize_is_rejected() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (admin, client) = setup(&env);
+        let (_proposer, id) = new_proposal(&env, &client);
+        cast(&env, &client, id, 20, true);
+
+        advance_ledger(&env, VOTING_PERIOD);
+        client.finalize_proposal(&id);
+
+        let result = client.try_cancel_proposal(&admin, &id);
+        assert_eq!(
+            result.unwrap_err().unwrap(),
+            GovernanceError::InvalidProposalState
+        );
+    }
+
+    #[test]
+    fn cancelled_proposal_cannot_finalize_execute_or_take_votes() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let (_admin, client) = setup(&env);
+        let (proposer, id) = new_proposal(&env, &client);
+        client.cancel_proposal(&proposer, &id);
+
+        let voter = Address::generate(&env);
+        client.stake(&voter, &20);
+        let vote = client.try_vote(&voter, &id, &true);
+        assert_eq!(
+            vote.unwrap_err().unwrap(),
+            GovernanceError::InvalidProposalState
+        );
+
+        advance_ledger(&env, VOTING_PERIOD);
+        let finalize = client.try_finalize_proposal(&id);
+        assert_eq!(
+            finalize.unwrap_err().unwrap(),
+            GovernanceError::InvalidProposalState
+        );
+        let execute = client.try_execute_proposal(&id);
+        assert_eq!(
+            execute.unwrap_err().unwrap(),
+            GovernanceError::InvalidProposalState
+        );
     }
 }
